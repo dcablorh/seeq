@@ -17,27 +17,21 @@ with no internet connection.
 
 ## Download and install
 
-**Latest public release: [v1.0](https://github.com/dcablorh/seeq/releases/tag/v1.0), published November 11, 2026.**
-Download [`seeq-1.0-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.0/seeq-1.0-arm64.apk)
-(58,023,418 bytes, about 55 MiB). It has the original on-device search. It does not contain the newer onboarding,
-Clean up desk, visual-search ranking or interaction updates described below.
-
-**Current source on `main`:** The newer features are available when you [build from source](#build-run-and-test).
-They are not in a public GitHub release yet.
+Download [`seeq-1.1-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.1/seeq-1.1-arm64.apk)
+from the [v1.1 release](https://github.com/dcablorh/seeq/releases/tag/v1.1). This release adds the Clean up desk
+and updates onboarding, visual-search ranking, and photo interactions.
 
 **Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
 32-bit ARM or x86 devices.
 
 1. Download and open the APK on your phone.
 2. Review Android's sideloading prompt and confirm the install from the app you used to open it.
-3. In v1.0, allow photo access and download the Search model on Wi-Fi (about 155 MB). Keep the app open
-   while it builds its initial index.
+3. Allow photo access. To use Search, download the model on Wi-Fi (about 155 MB) and keep the app open
+   while it builds its initial index. You can also open Clean up first and set up Search later.
 
 The published APK is debug-signed and intended for sideloading, not the Play Store. To update an existing install
 and preserve its local index and models, Android requires the same app ID and signing key. A build signed with a
 different key cannot replace it. Keep your existing install if you need its data.
-
-**v1.0 APK SHA-256:** `950d271c429fe239041d7e102efdd957d9de16e286932fdb83709293d3314814`.
 
 ---
 
@@ -65,8 +59,6 @@ different key cannot replace it. Keep your existing install if you need its data
 ---
 
 ## What it does
-
-This section describes **current `main`**, not the published v1.0 APK.
 
 - **Search by meaning.** Describe a scene or object instead of guessing the file name. Eligible short visual
   searches get extra photo context, and weaker matches are trimmed instead of filling the grid with 60 results.
