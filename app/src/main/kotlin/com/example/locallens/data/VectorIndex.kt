@@ -67,21 +67,29 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
   fun search(query: FloatArray, topK: Int, accept: (PhotoRecord) -> Boolean = { true }): List<ScoredPhoto> {
     require(query.size == dim) { "Expected $dim dims, got ${query.size}" }
     if (topK <= 0) return emptyList()
-    val heap = PriorityQueue(topK + 1, compareBy<ScoredPhoto> { it.score })
+    val ranking = compareBy<ScoredPhoto> { it.score }.thenBy { it.record.takenMs }.thenBy { it.record.id }
+    val heap = PriorityQueue(minOf(topK, records.size).coerceAtLeast(1), ranking)
     for (i in records.indices) {
       val record = records[i]
       if (!accept(record)) continue
       val base = i * dim
       var score = 0f
       for (j in 0 until dim) score += vectors[base + j] * query[j]
+      if (!score.isFinite()) continue
       if (heap.size < topK) {
         heap.add(ScoredPhoto(record, score))
-      } else if (score > heap.peek()!!.score) {
-        heap.poll()
-        heap.add(ScoredPhoto(record, score))
+      } else {
+        val last = heap.peek() ?: continue
+        if (score > last.score || (score == last.score && (
+            record.takenMs > last.record.takenMs ||
+              (record.takenMs == last.record.takenMs && record.id > last.record.id)
+          ))) {
+          heap.poll()
+          heap.add(ScoredPhoto(record, score))
+        }
       }
     }
-    return heap.sortedByDescending { it.score }
+    return heap.sortedWith(ranking.reversed())
   }
 
   /** Writes the index to a temp file and swaps it in, so a crash never leaves a half-written index. */

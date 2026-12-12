@@ -19,19 +19,22 @@ fun ParsedQuery.matches(takenMs: Long, zone: ZoneId = ZoneId.systemDefault()): B
 class SearchEngine(private val index: VectorIndex, private val embedder: () -> Embedder) {
 
   /**
-   * Returns photo results sorted by descending similarity score.
+   * Returns the stronger photo results sorted by descending similarity score.
    * For pure date queries (no text), results are sorted newest first.
    */
   suspend fun search(raw: String, topK: Int = 60): List<PhotoRecord> {
+    if (topK <= 0) return emptyList()
     val parsed = QueryParser.parse(raw)
-    val accept = { record: PhotoRecord -> parsed.matches(record.takenMs) }
+    val zone = ZoneId.systemDefault()
+    val accept = { record: PhotoRecord -> parsed.matches(record.takenMs, zone) }
     if (parsed.text.isBlank()) {
       if (!parsed.hasDateFilter) return emptyList()
       return index.filter(accept)
         .sortedByDescending { it.takenMs }
         .take(topK)
     }
-    val queryVector = embedder().embedText(parsed.text)
-    return index.search(queryVector, topK, accept).map { it.record }
+    val model = embedder()
+    val queryVector = visualQueryVector(parsed.text, model::embedText)
+    return strongestVisualMatches(index.search(queryVector, topK, accept)).map { it.record }
   }
 }

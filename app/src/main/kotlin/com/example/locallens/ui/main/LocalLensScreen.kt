@@ -1,12 +1,11 @@
 package com.example.locallens.ui.main
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Size
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animate
@@ -56,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -96,10 +96,12 @@ import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.ButtonShape
 import com.example.locallens.ui.theme.Display
 import com.example.locallens.ui.theme.EyebrowText
+import com.example.locallens.ui.theme.FinderMark
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.Mist
+import com.example.locallens.ui.theme.MotionCue
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperArrival
 import com.example.locallens.ui.theme.PaperMotion
@@ -141,8 +143,9 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
     OnboardingFlow(
       viewModel = viewModel,
       hasAccess = hasAccess,
-      onAccessGranted = { hasAccess = true },
-      onFinished = {
+      onAccessGranted = ::refreshAccess,
+      onFinished = { openCleanup ->
+        showCleanup = openCleanup
         prefs.edit().putBoolean("onboarded", true).apply()
         onboarded = true
       },
@@ -187,6 +190,7 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
 @Composable
 private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
   val enabled = motionEnabled()
+  val view = LocalView.current
   val target = if (showCleanup) 1f else 0f
   val marker by animateFloatAsState(target, PaperMotion.settle, label = "Workspace marker")
   val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
@@ -203,7 +207,12 @@ private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
         Box(
           modifier = Modifier.weight(1f).height(48.dp).clip(ButtonShape)
             .background(if (selected) Mist else Paper)
-            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(isCleanup) }),
+            .selectable(selected = selected, role = Role.Tab, onClick = {
+              if (!selected) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onSelect(isCleanup)
+              }
+            }),
           contentAlignment = Alignment.Center,
         ) {
           Text(label, style = MaterialTheme.typography.labelLarge, color = Ink)
@@ -247,7 +256,16 @@ private fun ReadyContent(viewModel: MainViewModel) {
   val search by viewModel.search.collectAsStateWithLifecycle()
   val progress by viewModel.indexProgress.collectAsStateWithLifecycle()
   val indexed by viewModel.indexed.collectAsStateWithLifecycle()
-  val context = LocalContext.current
+  val keyboard = LocalSoftwareKeyboardController.current
+  val focus = LocalFocusManager.current
+  val searchFocus = remember { FocusRequester() }
+  var preview by remember { mutableStateOf<PhotoRecord?>(null) }
+  val submit: () -> Unit = {
+    viewModel.submitSearch()
+    focus.clearFocus()
+    keyboard?.hide()
+  }
+  preview?.let { PhotoPreview(it) { preview = null } }
 
   // Indexing is fastest while the app is in front, so keep the screen awake for as long as it runs.
   val view = LocalView.current
@@ -261,6 +279,8 @@ private fun ReadyContent(viewModel: MainViewModel) {
       value = search.query,
       onValueChange = viewModel::onQueryChange,
       placeholder = "Search your photos",
+      onSearch = submit,
+      focusRequester = searchFocus,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     )
     // Out of the way while searching, so the results get the room.
@@ -284,17 +304,35 @@ private fun ReadyContent(viewModel: MainViewModel) {
       search.results.isEmpty() -> SearchSurface.Empty
       else -> SearchSurface.Results
     }
-    PaperArrival(surface, 8.dp, Modifier.weight(1f).fillMaxWidth()) {
+    val cue = when (surface) {
+      SearchSurface.Results -> MotionCue.Receipt
+      SearchSurface.Searching, SearchSurface.Error, SearchSurface.Empty -> MotionCue.Focus
+      else -> MotionCue.Navigate
+    }
+    PaperArrival(surface, 10.dp, Modifier.weight(1f).fillMaxWidth().clipToBounds(), cue = cue) {
       when (surface) {
-        SearchSurface.Error -> Message(search.error.orEmpty(), isError = true)
-        SearchSurface.Intro -> Message("Describe what you're looking for, like \"blue car at night\" or \"receipt from August 5\".")
+        SearchSurface.Error -> SearchFeedback(
+          "Search interrupted", search.error.orEmpty(), "Try again", submit, error = true,
+        )
+        SearchSurface.Intro -> SearchFeedback(
+          "Find it by memory",
+          "Try a color, a place, or something in the frame. Search stays on this phone.",
+          "Try “blue car at night”",
+          { viewModel.onQueryChange("blue car at night"); submit() },
+        )
         SearchSurface.Library -> Column(Modifier.fillMaxSize()) {
           EyebrowText("${indexed.size} photos indexed", modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-          PhotoGrid(indexed, modifier = Modifier.fillMaxSize()) { openPhoto(context, it) }
+          PhotoGrid(indexed, modifier = Modifier.fillMaxSize()) { preview = it }
         }
         SearchSurface.Searching -> SearchPending()
-        SearchSurface.Empty -> Message(if (progress.running) "No matches yet. Still indexing, so results will improve." else "No matches found.")
-        SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results, context) }
+        SearchSurface.Empty -> SearchFeedback(
+          "No matches yet",
+          if (progress.running) "Seeq is still indexing. More photos may appear after it's done."
+          else "Try fewer words, or describe one thing you remember.",
+          "Change search",
+          { searchFocus.requestFocus(); keyboard?.show() },
+        )
+        SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results) { preview = it } }
       }
     }
   }
@@ -308,8 +346,13 @@ private fun SearchPending() {
     Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite },
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    EyebrowText("On-device search")
-    Text("Looking for matches…", color = Ink)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      FinderMark()
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        EyebrowText("On-device search")
+        Text("Looking for matches…", color = Ink)
+      }
+    }
     if (motionEnabled()) {
       LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
     }
@@ -321,7 +364,7 @@ private fun SearchPending() {
  * you scroll the other way. The grid gets the whole screen while you browse, and the carousel is one swipe away.
  */
 @Composable
-private fun SearchResultsContent(results: List<PhotoRecord>, context: android.content.Context) {
+private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRecord) -> Unit) {
   val topResults = results.take(20)
   val enabled = motionEnabled()
   var headerHeight by remember { mutableIntStateOf(0) }
@@ -374,13 +417,20 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
       ) {
         Column(Modifier.onSizeChanged { headerHeight = it.height }) {
           Spacer(Modifier.height(8.dp))
-          EyebrowText(
-            "Top matches",
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-          )
+          Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+          ) {
+            FinderMark(checked = true)
+            Column {
+              EyebrowText("Best matches first")
+              Text("Tap a photo for a closer look", color = Ink, style = MaterialTheme.typography.bodyMedium)
+            }
+          }
           CircularCarousel(
             photos = topResults,
-            onPhotoClick = { openPhoto(context, it) },
+            onPhotoClick = onPreview,
             modifier = Modifier.padding(vertical = 6.dp),
           )
         }
@@ -394,7 +444,7 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
         "${results.size} results",
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
       )
-      PhotoGrid(results, modifier = Modifier.weight(1f)) { openPhoto(context, it) }
+      PhotoGrid(results, modifier = Modifier.weight(1f), onClick = onPreview)
     }
   }
 }
@@ -413,14 +463,18 @@ private fun PhotoGrid(records: List<PhotoRecord>, modifier: Modifier = Modifier,
 }
 
 @Composable
-private fun Message(text: String, isError: Boolean = false) {
-  Box(Modifier.fillMaxSize().padding(24.dp).semantics {
-    liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
-  }, contentAlignment = Alignment.TopStart) {
-    Text(
-      text,
-      color = if (isError) MaterialTheme.colorScheme.error else Ink,
-    )
+private fun SearchFeedback(
+  title: String, detail: String, action: String, onAction: () -> Unit, error: Boolean = false,
+) {
+  Column(
+    Modifier.padding(20.dp).fillMaxWidth().background(Paper, CardShape).border(1.dp, Hairline, CardShape)
+      .padding(16.dp).semantics { liveRegion = if (error) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+    verticalArrangement = Arrangement.spacedBy(9.dp),
+  ) {
+    FinderMark(tint = if (error) Mist else com.example.locallens.ui.theme.HighlightYellow)
+    Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
+    Text(detail, color = if (error) MaterialTheme.colorScheme.error else Ink)
+    InkButton(action, onClick = onAction)
   }
 }
 
@@ -445,7 +499,7 @@ private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
       .clip(CardShape)
       .background(Mist)
       .border(1.dp, Hairline, CardShape)
-      .clickable(onClick = onClick),
+      .clickable(role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),
   ) {
     bitmap?.let {
       Image(
@@ -455,16 +509,5 @@ private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
         modifier = Modifier.fillMaxSize(),
       )
     }
-  }
-}
-
-private fun openPhoto(context: Context, record: PhotoRecord) {
-  val intent = Intent(Intent.ACTION_VIEW)
-    .setDataAndType(record.uri, "image/*")
-    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  try {
-    context.startActivity(intent)
-  } catch (e: ActivityNotFoundException) {
-    // No app can open images; nothing more to do.
   }
 }

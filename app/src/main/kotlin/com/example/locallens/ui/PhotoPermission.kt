@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.locallens.ui.theme.BulletRow
 import com.example.locallens.ui.theme.InkButton
-import com.example.locallens.ui.theme.StepLayout
+import com.example.locallens.ui.theme.SetupPage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 
 /** Permissions to ask for, by Android version. Android 14 also lets the user share only some photos. */
@@ -51,10 +54,10 @@ private enum class AskState { First, Rationale, PermanentlyDenied }
 
 /** Explains why photo access is needed and walks through ask, rationale, and "open Settings". */
 @Composable
-fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, step: String? = null) {
+fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, setupStep: Int? = null) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val activity: Activity? = LocalActivity.current
-  var state by remember { mutableStateOf(AskState.First) }
+  var state by rememberSaveable { mutableStateOf(AskState.First) }
 
   fun shouldShowRationale() = activity != null &&
     photoPermissions().any { activity.shouldShowRequestPermissionRationale(it) }
@@ -67,9 +70,10 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
     }
   }
 
-  StepLayout(
-    eyebrow = listOfNotNull(step, "Private by design").joinToString(" · "),
-    headline = "Your photos never leave this phone.",
+  SetupPage(
+    step = setupStep,
+    eyebrow = "PHOTO ACCESS / ON THIS DEVICE",
+    headline = "Choose what Seeq can see.",
     modifier = modifier,
     actions = {
       if (state == AskState.PermanentlyDenied) {
@@ -91,16 +95,19 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
   ) {
     Text(
       when (state) {
-        AskState.First -> "seeq reads your photos on this device to build a private search index."
-        AskState.Rationale -> "Without photo access there is nothing to search. Your photos stay on this device."
-        AskState.PermanentlyDenied -> "Photo access is turned off. Turn it on in Settings to use search."
+        AskState.First -> "Seeq needs photo access to search and organize the library you share. Your photos stay on this phone."
+        AskState.Rationale -> "No photos were shared. You can try again to use Search or Clean up."
+        AskState.PermanentlyDenied -> "Photo access is off. Grant it in Android Settings to use Search or Clean up."
       },
       style = MaterialTheme.typography.bodyLarge,
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     Column {
-      BulletRow("Search index stored on device")
-      BulletRow("No upload, no account")
-      BulletRow("Works offline after setup")
+      if (Build.VERSION.SDK_INT >= 34) {
+        BulletRow("Share selected photos or your full library in the Android prompt.")
+      }
+      BulletRow("Search and Clean up only see photos you share.")
+      BulletRow("No uploads or account. Change access any time in Settings.")
     }
   }
 }

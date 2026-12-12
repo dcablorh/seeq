@@ -27,18 +27,22 @@ object QueryParser {
 
   fun parse(query: String): ParsedQuery {
     val q = query.trim()
-    monthDay.find(q)?.let { m ->
-      build(q, m, month = m.groupValues[1], day = m.groupValues[2], year = m.groupValues[3])?.let { return it }
+    val quoted = quotedSpans(q)
+    fun matchesOutsideQuotes(pattern: Regex) = pattern.findAll(q).filter { match ->
+      quoted.none { range -> match.range.first <= range.last && range.first <= match.range.last }
     }
-    dayMonth.find(q)?.let { m ->
-      build(q, m, month = m.groupValues[2], day = m.groupValues[1], year = m.groupValues[3])?.let { return it }
-    }
-    monthOnly.find(q)?.let { m ->
-      build(q, m, month = m.groupValues[1], day = "", year = m.groupValues[2])?.let { return it }
-    }
-    yearOnly.find(q)?.let { m ->
-      build(q, m, month = "", day = "", year = m.groupValues[1])?.let { return it }
-    }
+    matchesOutsideQuotes(monthDay).firstNotNullOfOrNull { m ->
+      build(q, m, month = m.groupValues[1], day = m.groupValues[2], year = m.groupValues[3])
+    }?.let { return it }
+    matchesOutsideQuotes(dayMonth).firstNotNullOfOrNull { m ->
+      build(q, m, month = m.groupValues[2], day = m.groupValues[1], year = m.groupValues[3])
+    }?.let { return it }
+    matchesOutsideQuotes(monthOnly).firstNotNullOfOrNull { m ->
+      build(q, m, month = m.groupValues[1], day = "", year = m.groupValues[2])
+    }?.let { return it }
+    matchesOutsideQuotes(yearOnly).firstNotNullOfOrNull { m ->
+      build(q, m, month = "", day = "", year = m.groupValues[1])
+    }?.let { return it }
     return ParsedQuery(text = q)
   }
 
@@ -61,3 +65,8 @@ object QueryParser {
     return if (index >= 0) index + 1 else null
   }
 }
+
+// Quoted words are search content, not metadata instructions. Avoid treating apostrophes in words as quotes.
+private val quote = Regex(""""[^"]*"|“[^”]*”|(?<![\p{L}\p{N}])'[^'\r\n]+'(?![\p{L}\p{N}])|‘[^’\r\n]+’""")
+
+internal fun quotedSpans(text: String): List<IntRange> = quote.findAll(text).map { it.range }.toList()

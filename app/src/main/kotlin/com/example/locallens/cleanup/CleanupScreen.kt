@@ -2,6 +2,7 @@ package com.example.locallens.cleanup
 
 import android.os.CancellationSignal
 import android.text.format.Formatter
+import android.view.HapticFeedbackConstants
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -69,10 +71,12 @@ import com.example.locallens.ui.hasSelectedPhotoAccess
 import com.example.locallens.ui.theme.ButtonShape
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.EyebrowText
+import com.example.locallens.ui.theme.FinderMark
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.Label
 import com.example.locallens.ui.theme.Mist
+import com.example.locallens.ui.theme.MotionCue
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperArrival
 import com.example.locallens.ui.theme.PaperMotion
@@ -125,6 +129,7 @@ internal fun CleanupScreen(
   onLedger: ((ReviewLedger) -> ReviewLedger) -> Unit,
 ) {
   val context = LocalContext.current
+  val view = LocalView.current
   val source = remember(context) { CleanupMediaSource(context.contentResolver) }
   var reload by remember { mutableIntStateOf(0) }
   var group by remember { mutableStateOf<CleanupGroup?>(null) }
@@ -306,10 +311,13 @@ internal fun CleanupScreen(
                         onChoice = { choice ->
                           onLedger { previous ->
                             previous.decideTop(all, current.key, choice).also { updated ->
-                              if (updated !== previous) lastMessage = when (choice) {
-                                ReviewChoice.Keep -> "Marked to keep."
-                                ReviewChoice.Queue -> "Added to review queue."
-                                ReviewChoice.Skip -> "Skipped for this pass."
+                              if (updated !== previous) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                lastMessage = when (choice) {
+                                  ReviewChoice.Keep -> "Marked to keep."
+                                  ReviewChoice.Queue -> "Added to review queue."
+                                  ReviewChoice.Skip -> "Skipped for this pass."
+                                }
                               }
                             }
                           }
@@ -371,11 +379,23 @@ private fun DeskPanel(modifier: Modifier = Modifier, content: @Composable () -> 
 }
 
 @Composable
-private fun DesktopReceipt(eyebrow: String, title: String, supporting: String) {
-  DeskPanel {
-    EyebrowText(eyebrow)
-    Text(title, style = MaterialTheme.typography.headlineSmall, color = Ink)
-    Text(supporting, style = MaterialTheme.typography.bodyMedium, color = Ink)
+private fun DesktopReceipt(eyebrow: String, title: String, supporting: String, complete: Boolean = false) {
+  if (complete) {
+    PaperArrival(title, 9.dp, cue = MotionCue.Receipt) {
+      DeskPanel {
+        FinderMark(tint = StackLime, checked = true)
+        EyebrowText(eyebrow)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Ink,
+          modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text(supporting, style = MaterialTheme.typography.bodyMedium, color = Ink)
+      }
+    }
+  } else {
+    DeskPanel {
+      EyebrowText(eyebrow)
+      Text(title, style = MaterialTheme.typography.headlineSmall, color = Ink)
+      Text(supporting, style = MaterialTheme.typography.bodyMedium, color = Ink)
+    }
   }
 }
 

@@ -1,8 +1,12 @@
 package com.example.locallens.ui.theme
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,10 +26,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -55,17 +67,24 @@ fun Modifier.paperGrid(spacing: Int = 36): Modifier = this
 
 /** The one filled button style: ink fill, white tracked mono label. */
 @Composable
-fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  Text(
-    text.uppercase(),
-    style = Label,
-    color = Paper,
-    textAlign = TextAlign.Center,
-    modifier = modifier
-      .background(Ink, ButtonShape)
-      .clickable(onClick = onClick)
-      .padding(horizontal = 20.dp, vertical = 12.dp),
-  )
+fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  val interactions = remember { MutableInteractionSource() }
+  val pressed by interactions.collectIsPressedAsState()
+  val animatePress = motionEnabled()
+  val scale by animateFloatAsState(if (pressed && enabled && animatePress) 0.973f else 1f,
+    animationSpec = PaperMotion.settle, label = "Button press")
+  Box(
+    modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = if (animatePress) scale else 1f; scaleY = scaleX }
+      .clip(ButtonShape).background(if (enabled) Ink else Mist)
+      .clickable(
+        enabled = enabled, role = Role.Button, interactionSource = interactions,
+        indication = LocalIndication.current, onClick = onClick,
+      ).padding(horizontal = 18.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(text.uppercase(), style = Label, color = if (enabled) Paper else Ink.copy(alpha = 0.6f),
+      textAlign = TextAlign.Center)
+  }
 }
 
 /** Shared layout of the setup steps: eyebrow, headline, body content, then the actions pinned to the bottom. */
@@ -150,6 +169,7 @@ fun PillSearchBar(
   modifier: Modifier = Modifier,
   onSearch: () -> Unit = {},
   enabled: Boolean = true,
+  focusRequester: FocusRequester? = null,
 ) {
   Row(
     modifier = modifier
@@ -163,18 +183,18 @@ fun PillSearchBar(
     BasicTextField(
       value = value,
       onValueChange = onValueChange,
-      modifier = Modifier.weight(1f),
+      modifier = Modifier.weight(1f).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
       enabled = enabled,
       singleLine = true,
       textStyle = LabelLarge.copy(color = Ink),
       cursorBrush = SolidColor(Ink),
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-      keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+      keyboardActions = KeyboardActions(onSearch = { if (enabled && value.isNotBlank()) onSearch() }),
       decorationBox = { inner ->
         if (value.isEmpty()) Text(placeholder.uppercase(), style = LabelLarge, color = Ink.copy(alpha = 0.55f))
         inner()
       },
     )
-    InkButton("Search", onClick = onSearch)
+    InkButton("Search", onClick = onSearch, enabled = enabled && value.isNotBlank())
   }
 }

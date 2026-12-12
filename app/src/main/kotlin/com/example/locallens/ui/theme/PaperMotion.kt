@@ -37,17 +37,20 @@ internal fun PaperArrival(
   travel: Dp,
   modifier: Modifier = Modifier,
   horizontal: Boolean = false,
+  cue: MotionCue = MotionCue.Navigate,
   content: @Composable () -> Unit,
 ) {
   val enabled = motionEnabled()
-  val arrival = remember(transitionKey) { Animatable(if (enabled) 0f else 1f) }
+  val arrival = remember(transitionKey, cue) { Animatable(if (enabled) 0f else 1f) }
   val distance = with(LocalDensity.current) { travel.toPx() }
   LaunchedEffect(arrival, enabled) {
-    if (enabled) arrival.animateTo(1f, PaperMotion.arrive) else arrival.snapTo(1f)
+    if (enabled) arrival.animateTo(1f, tween(cue.durationMs, easing = FastOutSlowInEasing)) else arrival.snapTo(1f)
   }
   Box(modifier.graphicsLayer {
-    val remaining = if (enabled) 1f - arrival.value else 0f
-    alpha = 1f - 0.22f * remaining
-    if (horizontal) translationX = distance * remaining else translationY = distance * remaining
+    val pose = paperPose(cue, arrival.value, enabled)
+    alpha = pose.alpha
+    scaleX = pose.scale
+    scaleY = pose.scale
+    if (horizontal) translationX = distance * pose.travelFraction else translationY = distance * pose.travelFraction
   }) { content() }
 }

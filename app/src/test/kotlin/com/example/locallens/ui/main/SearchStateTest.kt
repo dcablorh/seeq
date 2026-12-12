@@ -54,4 +54,27 @@ class SearchStateTest {
     assertEquals("Current failure", errored.error)
     assertNull(errored.edit("red car").error)
   }
+
+  @Test
+  fun `explicit submit wins over the previous debounced request`() {
+    val draft = SearchState().edit("sunset")
+    val submitted = draft.submit()
+    assertTrue(submitted.request.immediate)
+    assertTrue(submitted.searching)
+    assertEquals("sunset", submitted.request.text)
+    assertTrue(submitted.request.revision > draft.request.revision)
+    assertSame(submitted, submitted.complete(draft.request, listOf(PhotoRecord(7, 20))))
+  }
+
+  @Test
+  fun `pending submit is idempotent and an edit restarts debounce`() {
+    val submitted = SearchState().edit("sunset").submit()
+    assertSame(submitted, submitted.submit())
+    val edit = submitted.edit("sunset at the beach")
+    assertFalse(edit.request.immediate)
+    assertTrue(edit.searching)
+    val blank = SearchState()
+    assertSame(blank, blank.submit())
+  }
+
 }

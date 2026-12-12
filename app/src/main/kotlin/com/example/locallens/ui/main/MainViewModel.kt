@@ -57,7 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Cancel on every edit, not after the debounce: the previous query must not write into the new one.
     viewModelScope.launch {
       _search.map { it.request }.distinctUntilChanged().collectLatest { request ->
-        if (request.text.isNotBlank()) delay(300)
+        if (request.text.isNotBlank() && !request.immediate) delay(300)
         runSearch(request)
       }
     }
@@ -65,6 +65,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun onQueryChange(value: String) {
     _search.update { it.edit(value) }
+  }
+
+  fun submitSearch() {
+    _search.update { it.submit() }
   }
 
   fun startIndexing() {
@@ -108,7 +112,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     try {
       val index = withContext(Dispatchers.IO) { graph.index }
-      val results = SearchEngine(index) { graph.embedder() }.search(request.text)
+      val results = withContext(Dispatchers.Default) {
+        SearchEngine(index) { graph.embedder() }.search(request.text)
+      }
       _search.update { it.complete(request, results) }
     } catch (e: CancellationException) {
       throw e
