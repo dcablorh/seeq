@@ -1,6 +1,6 @@
 # seeq
 
-Find any photo on your phone by describing it. Type "blue car at night", "receipt from August 5" or "whiteboard
+Find photos on your phone by describing them. Type "blue car at night", "receipt from August 5" or "whiteboard
 with a diagram" and seeq shows the matching photos from your gallery.
 
 Everything runs **on the phone**. Your photos are never uploaded, and after a one-time model download search works
@@ -17,28 +17,27 @@ with no internet connection.
 
 ## Download and install
 
-The APK is attached to the [latest release](https://github.com/dcablorh/seeq/releases/latest) as
-`seeq-1.0-arm64.apk` (58,023,418 bytes, about 55 MB). The repository is private, so sign in to GitHub with an account
-that has access.
+**Latest public release: [v1.0](https://github.com/dcablorh/seeq/releases/tag/v1.0), published November 11, 2026.**
+Download [`seeq-1.0-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.0/seeq-1.0-arm64.apk)
+(58,023,418 bytes, about 55 MiB). It has the original on-device search. It does not contain the newer onboarding,
+Clean up desk, visual-search ranking or interaction updates described below.
 
-**Requirements:** Android 10 or newer, and a 64-bit ARM phone, which covers nearly every phone sold in the last
-several years. This build does not install on 32-bit ARM or x86 phones, or on emulators.
+**Current source on `main`:** The newer features are available when you [build from source](#build-run-and-test).
+They are not in a public GitHub release yet.
 
-1. Download the APK on the phone and open it.
-2. Android asks you to allow installs from the app you opened it with (your browser or files app). Allow it for this
-   install.
-3. Open seeq and follow the first-run steps: allow photo access, then tap **Download model** on Wi-Fi (about 155 MB).
-4. Keep the app open while it builds the index. That took about 5 minutes for 2,650 photos on the test phone.
+**Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
+32-bit ARM or x86 devices.
 
-Notes:
+1. Download and open the APK on your phone.
+2. Review Android's sideloading prompt and confirm the install from the app you used to open it.
+3. In v1.0, allow photo access and download the Search model on Wi-Fi (about 155 MB). Keep the app open
+   while it builds its initial index.
 
-- The APK is signed with the Android **debug key** of the computer that built it, so it is for sideloading and not
-  the Play Store. Android may show an unknown-source warning or offer a Play Protect scan.
-- A new APK installs over the old one and keeps your index and models only if both were signed with the same key.
-  Builds made on a different computer use a different key, and installing one over the other means uninstalling
-  first, which deletes the downloaded models and the index.
-- Check the download with its SHA-256:
-  `950d271c429fe239041d7e102efdd957d9de16e286932fdb83709293d3314814`.
+The published APK is debug-signed and intended for sideloading, not the Play Store. To update an existing install
+and preserve its local index and models, Android requires the same app ID and signing key. A build signed with a
+different key cannot replace it. Keep your existing install if you need its data.
+
+**v1.0 APK SHA-256:** `950d271c429fe239041d7e102efdd957d9de16e286932fdb83709293d3314814`.
 
 ---
 
@@ -67,39 +66,39 @@ Notes:
 
 ## What it does
 
-- **Searches by meaning, not by file name.** The query and every photo are turned into lists of numbers
-  (embeddings) that sit close together when they mean the same thing, so "dog on a beach" finds dog-on-a-beach
-  photos even though nothing in the photo is labelled.
-- **Understands dates in the query.** "photos from august 5", "in march" or "in 2023" are pulled out of the text and
-  used as an exact filter, because embeddings are poor at dates. The rest of the sentence is what gets embedded.
-- **Indexes your whole gallery in the background.** A foreground job embeds each photo once and saves the result.
-  New photos are picked up later, and photos you delete are dropped from the index.
-- **Shows what it has indexed.** With an empty search box the home screen lists the indexed photos, newest first,
-  with a count.
-- **Presents results two ways.** The top 20 matches appear in a 3D circular carousel, and all results (up to 60)
-  appear in a two-column staggered grid below it. Tapping a photo opens it in your gallery app. Scrolling the grid
-  forward collapses the carousel so the grid gets the whole screen, and scrolling back brings it straight back.
-- **Walks you through first launch.** A short flow explains what seeq does, asks for photo access and starts the
-  one-time model download. Steps that are already done are skipped. See [First run](#first-run).
-- **Is private by design.** The only network traffic is the one-time model download from Hugging Face.
+This section describes **current `main`**, not the published v1.0 APK.
+
+- **Search by meaning.** Describe a scene or object instead of guessing the file name. Eligible short visual
+  searches get extra photo context, and weaker matches are trimmed instead of filling the grid with 60 results.
+  The model stays on the phone. This is visual search, not OCR or exact text search inside photos.
+- **Filter by dates.** Search for phrases such as `photos from August 5` or `in 2023`. An unquoted date filters
+  by when the photo was taken; quoted text stays part of the search phrase.
+- **Review local photos in Clean up.** Find likely screenshots and large photos (at least 8 MB), then Keep, Skip
+  or Queue each photo using gestures or buttons. Undo is available. The session queue is for review only and
+  never deletes, moves or edits photos.
+- **Open photo previews in the app.** Tap a Search result to see a local preview; open the gallery app only if you
+  choose to. Android Back or Close returns to the results.
+- **Get clear feedback.** Search and the keyboard's Search action submit immediately; typing still uses a short
+  debounce. Onboarding, tabs, Search feedback and review actions share a motion style, with less motion when
+  Android animations are off.
+- **Keep your photos on-device.** Search needs the one-time model download, then runs offline. Clean up reads
+  the photos Android allows the app to access; on Android 14+ that can be a selected subset.
+
+See [interaction details](docs/interaction-motion.md), [visual ranking](docs/search-quality.md), and
+[Clean up review](CLEANUP-REVIEW.md).
 
 ---
 
 ## First run
 
-On first launch seeq shows a three-step flow (`OnboardingFlow`). Every step uses the same layout (`StepLayout`: a
-small label, a headline, body text, and the action pinned to the bottom of the screen).
+Current `main` explains Search and Clean up before asking for photo access. Then choose:
 
-| Step | What you see | What happens |
-| --- | --- | --- |
-| Welcome | "Find any photo by typing." with a demo search bar reading "car at night" and four sample photos | **Continue** moves on |
-| Photo access | "Your photos never leave this phone." and three reassurances: the index is stored on the device, there is no upload and no account, and it works offline after setup | **Allow photo access** asks for permission. If you refuse, it explains why, and after a second refusal offers **Open Settings** |
-| Model download | The size (about 155 MB), that it runs on this phone, and that the network is needed once | **Download model** starts the job, shows progress, and offers **Try again** if it stops (progress is kept) |
+| Choice | What happens |
+| --- | --- |
+| **Download search model** | Downloads about 155 MB once. After initial photo indexing, Search works offline. |
+| **Open Clean up first** | Starts local photo review without the Search download. You can set up Search later. |
 
-- Steps that are already done are skipped, for example the photo step when access is already granted.
-- The flow ends as soon as the model is ready. A flag (`onboarded` in the app's `seeq` preferences) stops it showing
-  again, and anyone who already has photo access and the model skips it entirely.
-- The download keeps going in a notification if you lock the screen.
+The published v1.0 APK has the original first-run flow and does not offer **Open Clean up first**.
 
 ---
 
@@ -124,7 +123,7 @@ small label, a headline, body text, and the action pinned to the bottom of the s
  │ query text ─► QueryParser ─► date filter  +  text left over ─► ClipTokenizer ─► ONNX text model ─► 512 │
  │                                                                                          numbers ─────┘ │
  └─────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-        top 60 photos by similarity (after the date filter) ─► carousel (top 20) + grid
+        visual ranking (after the date filter) ─► carousel + grid
 ```
 
 ---
@@ -233,8 +232,9 @@ angle between them, so a higher dot product means more similar. Searching is the
 score(photo) = sum over 512 positions of photoVector[i] * queryVector[i]
 ```
 
-Typical CLIP scores for a good match are around 0.2 to 0.35, so the *ranking* is what matters, not the absolute
-value. seeq returns the 60 highest-scoring photos and does not apply a score cut-off.
+Cosine scores rank visual relevance; they are not confidence percentages. Current main trims weak visual
+matches using relative scores and limits large, flat rankings. The published v1.0 behavior is an untrimmed top 60.
+See [Search quality](docs/search-quality.md) for caveats and a device test checklist.
 
 ### Why dates are handled separately
 
@@ -284,20 +284,18 @@ delay is short and linear.
 
 ## The search pipeline
 
-1. The search box emits text into a `StateFlow`. After **300 ms without typing** the latest query is searched, and a
-   newer query cancels the one still running.
-2. `SearchEngine` runs `QueryParser` to split off any date filter.
-3. If there is text left, `OnnxEmbedder.embedText` makes the query vector. The text model is loaded on the first
-   search, not at app start.
-4. `VectorIndex.search` scores every photo that passes the date filter against the query vector and keeps the top 60
-   in a bounded min-heap, so it never sorts the whole index.
-5. The ViewModel publishes the result. The UI shows the top 20 in the carousel and all 60 in the grid, or "No matches"
-   with a hint if indexing is still running. The carousel is a collapsing header: a nested-scroll connection hides it
-   as the grid scrolls forward and shows it again on any scroll back, and when you let go it settles fully hidden or
-   fully shown, never half-way.
+1. Typing waits for a brief pause, while tapping **Search** or submitting from the keyboard runs immediately.
+   A new query invalidates the earlier request, so a stale result cannot replace the current one.
+2. `SearchEngine` separates the date filter. A date-only query returns dated photos newest first.
+3. A visual query is embedded by the on-device CLIP text model. Eligible short terms combine the original query
+   with photo context, without changing the stored image embeddings.
+4. `VectorIndex` scans the eligible vectors, keeps a bounded set of candidates and prunes weaker visual matches.
+   The carousel shows up to 20 results and the grid shows the returned set, rather than always showing 60.
+5. Pending, empty and error states have distinct feedback. The carousel collapses as you scroll, and a photo opens
+   in the in-app preview with an optional action for the external gallery.
 
-The search is an exact brute-force scan. At 512 dimensions a library of 2,650 photos is about 1.4 million
-multiply-adds per query, which takes a few milliseconds, so no approximate index is needed.
+The vector scan is exact; the final ranking and pruning are heuristics, not guarantees. The published v1.0 APK
+does not contain the newer query blending, pruning, Search state handling or built-in preview.
 
 ---
 
@@ -488,7 +486,8 @@ These are single-device, single-run figures, not a benchmark. Speed on other pho
   the screen. The foreground notification, the notification permission and the battery exemption prompt are the
   mitigations, and the much faster indexing makes the problem largely moot, but background behaviour of the current
   model has not been stress-tested across phones.
-- **Photos only.** Videos are not indexed.
+- **Photos only; no OCR on main.** Videos are not indexed, and CLIP cannot reliably find words printed in a photo.
+- **Clean up is review-only.** The current queue never deletes files and is not an estimate of reclaimed storage.
 - **Brute-force search.** Exact and fast for tens of thousands of photos. A much larger library would want an
   approximate index.
 - **64-bit ARM only.** ONNX Runtime ships native code for every phone architecture, which made the first debug build
@@ -508,7 +507,7 @@ These are single-device, single-run figures, not a benchmark. Speed on other pho
 | --- | --- |
 | The setup screen shows an error after tapping Download | The message includes the HTTP status. Check the connection. Partial downloads resume on retry |
 | "Download the search model" appears again after an update | The model changed, so the new files are fetched and the old index is rebuilt |
-| Results look unrelated | The index may still be building. The screen shows "Indexing photos N of M". Wait for it to finish |
+| Results look unrelated | Wait for indexing to finish and try a specific description such as `red wristwatch on a desk`. The public v1.0 build may show weak matches to fill its list |
 | Indexing seems to pause when you leave the app | Allow notifications and background running from the in-app card, or turn off battery optimisation for seeq in system settings |
 | No photos appear | Photo access is off or limited. Open the app, grant "Allow all", or choose more photos on Android 14+ |
 | A date in the query is ignored | Use forms like `august 5`, `5th of august 2024`, `in march` or `in 2023` |
