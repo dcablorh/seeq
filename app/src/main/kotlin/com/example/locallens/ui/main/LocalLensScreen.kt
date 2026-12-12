@@ -10,12 +10,16 @@ import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -38,11 +43,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,27 +68,43 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.locallens.cleanup.CleanupScreen
+import com.example.locallens.cleanup.ReviewLedger
 import com.example.locallens.data.PhotoRecord
 import com.example.locallens.data.uri
 import com.example.locallens.ui.BackgroundAccessPrompt
 import com.example.locallens.ui.PhotoPermissionScreen
 import com.example.locallens.ui.hasPhotoAccess
 import com.example.locallens.ui.theme.CardShape
+import com.example.locallens.ui.theme.ButtonShape
 import com.example.locallens.ui.theme.Display
 import com.example.locallens.ui.theme.EyebrowText
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.Mist
+import com.example.locallens.ui.theme.Paper
+import com.example.locallens.ui.theme.PaperArrival
+import com.example.locallens.ui.theme.PaperMotion
 import com.example.locallens.ui.theme.PillSearchBar
+import com.example.locallens.ui.theme.motionEnabled
 import com.example.locallens.ui.theme.paperGrid
 import java.text.DateFormat
 import java.util.Date
@@ -92,9 +116,18 @@ import kotlinx.coroutines.withContext
 fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = viewModel()) {
   val context = LocalContext.current
   var hasAccess by remember { mutableStateOf(hasPhotoAccess(context)) }
+  var showCleanup by rememberSaveable { mutableStateOf(false) }
+  var ledger by remember { mutableStateOf(ReviewLedger()) }
+  val focus = LocalFocusManager.current
+  val keyboard = LocalSoftwareKeyboardController.current
+  val panes = rememberSaveableStateHolder()
+  fun refreshAccess() {
+    hasAccess = hasPhotoAccess(context)
+    if (!hasAccess) ledger = ReviewLedger()
+  }
   // Re-check on every return to the app: access can be revoked in Settings.
   LifecycleResumeEffect(Unit) {
-    hasAccess = hasPhotoAccess(context)
+    refreshAccess()
     onPauseOrDispose {}
   }
 
@@ -121,15 +154,68 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   Scaffold(
     modifier = modifier.paperGrid(),
     containerColor = Color.Transparent,
-    topBar = { TopBar() },
+    topBar = {
+      Column {
+        TopBar()
+        if (hasAccess) WorkspaceTabs(showCleanup = showCleanup, onSelect = { selected ->
+          if (selected && !showCleanup) {
+            focus.clearFocus()
+            keyboard?.hide()
+          }
+          showCleanup = selected
+        })
+      }
+    },
   ) { innerPadding ->
     Box(Modifier.padding(innerPadding).fillMaxSize()) {
       if (!hasAccess) {
-        PhotoPermissionScreen(onResult = { hasAccess = true })
+        PhotoPermissionScreen(onResult = ::refreshAccess)
       } else {
-        SearchContent(viewModel)
+        PaperArrival(showCleanup, if (showCleanup) 14.dp else (-14).dp, Modifier.fillMaxSize().clipToBounds(), horizontal = true) {
+          panes.SaveableStateProvider(showCleanup) {
+            if (showCleanup) CleanupScreen(
+              ledger = ledger,
+              onLedger = { transform -> ledger = transform(ledger) },
+            ) else SearchContent(viewModel)
+          }
+        }
       }
     }
+  }
+}
+
+@Composable
+private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
+  val enabled = motionEnabled()
+  val target = if (showCleanup) 1f else 0f
+  val marker by animateFloatAsState(target, PaperMotion.settle, label = "Workspace marker")
+  val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+  val gap = 5.dp
+  BoxWithConstraints(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+      .background(Paper, CardShape).border(1.dp, Hairline, CardShape).padding(4.dp).selectableGroup(),
+  ) {
+    val tabWidth = (maxWidth - gap) / 2
+    val slide = with(LocalDensity.current) { (tabWidth + gap).toPx() } * direction
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+      listOf(false to "Search", true to "Clean up").forEach { (isCleanup, label) ->
+        val selected = showCleanup == isCleanup
+        Box(
+          modifier = Modifier.weight(1f).height(48.dp).clip(ButtonShape)
+            .background(if (selected) Mist else Paper)
+            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(isCleanup) }),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(label, style = MaterialTheme.typography.labelLarge, color = Ink)
+        }
+      }
+    }
+    Box(
+      Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 4.dp)
+        .width((tabWidth - 20.dp).coerceAtLeast(0.dp)).height(2.dp)
+        .graphicsLayer { translationX = slide * (if (enabled) marker else target) }
+        .background(Ink, ButtonShape),
+    )
   }
 }
 
@@ -190,18 +276,42 @@ private fun ReadyContent(viewModel: MainViewModel) {
         )
       }
     }
-    when {
-      search.error != null ->
-        Message(search.error!!, isError = true)
-      search.query.isBlank() && indexed.isEmpty() ->
-        Message("Describe what you're looking for, like \"blue car at night\" or \"receipt from August 5\".")
-      search.query.isBlank() -> {
-        EyebrowText("${indexed.size} photos indexed", modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-        PhotoGrid(indexed, modifier = Modifier.fillMaxSize()) { openPhoto(context, it) }
+    val surface = when {
+      search.error != null -> SearchSurface.Error
+      search.query.isBlank() && indexed.isEmpty() -> SearchSurface.Intro
+      search.query.isBlank() -> SearchSurface.Library
+      search.searching -> SearchSurface.Searching
+      search.results.isEmpty() -> SearchSurface.Empty
+      else -> SearchSurface.Results
+    }
+    PaperArrival(surface, 8.dp, Modifier.weight(1f).fillMaxWidth()) {
+      when (surface) {
+        SearchSurface.Error -> Message(search.error.orEmpty(), isError = true)
+        SearchSurface.Intro -> Message("Describe what you're looking for, like \"blue car at night\" or \"receipt from August 5\".")
+        SearchSurface.Library -> Column(Modifier.fillMaxSize()) {
+          EyebrowText("${indexed.size} photos indexed", modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+          PhotoGrid(indexed, modifier = Modifier.fillMaxSize()) { openPhoto(context, it) }
+        }
+        SearchSurface.Searching -> SearchPending()
+        SearchSurface.Empty -> Message(if (progress.running) "No matches yet. Still indexing, so results will improve." else "No matches found.")
+        SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results, context) }
       }
-      search.results.isEmpty() && !search.searching ->
-        Message(if (progress.running) "No matches yet. Still indexing, so results will improve." else "No matches found.")
-      else -> SearchResultsContent(search.results, context)
+    }
+  }
+}
+
+private enum class SearchSurface { Error, Intro, Library, Searching, Empty, Results }
+
+@Composable
+private fun SearchPending() {
+  Column(
+    Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    EyebrowText("On-device search")
+    Text("Looking for matches…", color = Ink)
+    if (motionEnabled()) {
+      LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
     }
   }
 }
@@ -213,6 +323,7 @@ private fun ReadyContent(viewModel: MainViewModel) {
 @Composable
 private fun SearchResultsContent(results: List<PhotoRecord>, context: android.content.Context) {
   val topResults = results.take(20)
+  val enabled = motionEnabled()
   var headerHeight by remember { mutableIntStateOf(0) }
   // 0 while the header is fully shown, down to -headerHeight once it is hidden.
   var headerOffset by remember { mutableFloatStateOf(0f) }
@@ -223,7 +334,7 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
     if (results.isEmpty()) headerHeight = 0
   }
 
-  val connection = remember {
+  val connection = remember(enabled) {
     object : NestedScrollConnection {
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         val height = headerHeight.toFloat()
@@ -240,7 +351,8 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
         val height = headerHeight.toFloat()
         if (height > 0f) {
           val target = if (headerOffset < -height / 2f) -height else 0f
-          animate(headerOffset, target) { value, _ -> headerOffset = value }
+          if (enabled) animate(headerOffset, target, animationSpec = PaperMotion.settle) { value, _ -> headerOffset = value }
+          else headerOffset = target
         }
         return Velocity.Zero
       }
@@ -258,7 +370,7 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
             val offset = headerOffset.roundToInt()
             layout(placeable.width, (placeable.height + offset).coerceAtLeast(0)) { placeable.place(0, offset) }
           }
-          .graphicsLayer { alpha = if (headerHeight > 0) 1f + headerOffset / headerHeight else 1f },
+          .graphicsLayer { alpha = if (enabled && headerHeight > 0) (1f + headerOffset / headerHeight).coerceIn(0f, 1f) else 1f },
       ) {
         Column(Modifier.onSizeChanged { headerHeight = it.height }) {
           Spacer(Modifier.height(8.dp))
@@ -280,7 +392,7 @@ private fun SearchResultsContent(results: List<PhotoRecord>, context: android.co
       Spacer(Modifier.height(8.dp))
       EyebrowText(
         "${results.size} results",
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
       )
       PhotoGrid(results, modifier = Modifier.weight(1f)) { openPhoto(context, it) }
     }
@@ -302,7 +414,9 @@ private fun PhotoGrid(records: List<PhotoRecord>, modifier: Modifier = Modifier,
 
 @Composable
 private fun Message(text: String, isError: Boolean = false) {
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopStart) {
+  Box(Modifier.fillMaxSize().padding(24.dp).semantics {
+    liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
+  }, contentAlignment = Alignment.TopStart) {
     Text(
       text,
       color = if (isError) MaterialTheme.colorScheme.error else Ink,

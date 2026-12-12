@@ -1,0 +1,53 @@
+package com.example.locallens.ui.theme
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+
+internal object PaperMotion {
+  const val PaneMs = 210
+  const val CardMs = 175
+  val arrive get() = tween<Float>(PaneMs, easing = FastOutSlowInEasing)
+  val settle get() = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+}
+
+@Composable
+internal fun motionEnabled(): Boolean =
+  (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) > 0f
+
+/**
+ * Only the current surface participates in layout, focus, and hit testing. Keep the animation in
+ * the layer so a transition never composes a second image grid or a second set of action buttons.
+ */
+@Composable
+internal fun PaperArrival(
+  transitionKey: Any,
+  travel: Dp,
+  modifier: Modifier = Modifier,
+  horizontal: Boolean = false,
+  content: @Composable () -> Unit,
+) {
+  val enabled = motionEnabled()
+  val arrival = remember(transitionKey) { Animatable(if (enabled) 0f else 1f) }
+  val distance = with(LocalDensity.current) { travel.toPx() }
+  LaunchedEffect(arrival, enabled) {
+    if (enabled) arrival.animateTo(1f, PaperMotion.arrive) else arrival.snapTo(1f)
+  }
+  Box(modifier.graphicsLayer {
+    val remaining = if (enabled) 1f - arrival.value else 0f
+    alpha = 1f - 0.22f * remaining
+    if (horizontal) translationX = distance * remaining else translationY = distance * remaining
+  }) { content() }
+}

@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -13,11 +14,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.locallens.ui.theme.InfoRow
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.Mist
+import com.example.locallens.ui.theme.PaperArrival
+import com.example.locallens.ui.theme.motionEnabled
 import com.example.locallens.ui.theme.StepLayout
 
 /** The one-time model download, in its three states: ready to start, downloading, and failed. */
@@ -34,7 +38,9 @@ fun ModelSetupScreen(viewModel: MainViewModel, state: ModelState, step: String? 
         PackageManager.PERMISSION_GRANTED
     if (needsAsk) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.downloadModel()
   }
-  ModelSetup(state, step, onDownload)
+  PaperArrival(state::class, 6.dp, Modifier.fillMaxSize()) {
+    ModelSetup(state, step, onDownload)
+  }
 }
 
 @Composable
@@ -59,7 +65,7 @@ private fun ModelSetup(state: ModelState, step: String?, onDownload: () -> Unit)
             color = Ink,
             trackColor = Mist,
           )
-        } else {
+        } else if (motionEnabled()) {
           LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
         }
       }

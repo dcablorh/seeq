@@ -41,6 +41,12 @@ fun hasPhotoAccess(context: Context): Boolean {
   return photoPermissions().any(::granted)
 }
 
+/** On Android 14+ a limited selection is distinct from the full photos permission. */
+internal fun hasSelectedPhotoAccess(context: Context): Boolean =
+  Build.VERSION.SDK_INT >= 34 &&
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED &&
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+
 private enum class AskState { First, Rationale, PermanentlyDenied }
 
 /** Explains why photo access is needed and walks through ask, rationale, and "open Settings". */

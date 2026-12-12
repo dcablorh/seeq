@@ -36,6 +36,7 @@ import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
+import com.example.locallens.ui.theme.PaperArrival
 import com.example.locallens.ui.theme.PillSearchBar
 import com.example.locallens.ui.theme.StepLayout
 
@@ -59,15 +60,17 @@ fun OnboardingFlow(
   LaunchedEffect(model) { if (model == ModelState.Ready) onFinished() }
 
   Box(modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-    when (step) {
-      0 -> WelcomeStep(onContinue = { step = if (hasAccess) 2 else 1 })
-      1 -> PhotoPermissionScreen(
-        onResult = {
-          onAccessGranted()
-          step = 2
-        },
-      )
-      else -> ModelSetupScreen(viewModel, model)
+    PaperArrival(step, 8.dp, Modifier.fillMaxSize()) {
+      when (step) {
+        0 -> WelcomeStep(onContinue = { step = if (hasAccess) 2 else 1 })
+        1 -> PhotoPermissionScreen(
+          onResult = {
+            onAccessGranted()
+            step = 2
+          },
+        )
+        else -> ModelSetupScreen(viewModel, model)
+      }
     }
   }
 }

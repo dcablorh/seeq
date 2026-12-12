@@ -42,6 +42,7 @@ import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.Label
 import com.example.locallens.ui.theme.Mist
+import com.example.locallens.ui.theme.motionEnabled
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -68,6 +69,7 @@ fun CircularCarousel(
 
   val pagerState = rememberPagerState(pageCount = { photos.size })
   val coroutineScope = rememberCoroutineScope()
+  val enableOrbit = motionEnabled()
 
   Column(
     modifier = modifier.fillMaxWidth(),
@@ -87,7 +89,8 @@ fun CircularCarousel(
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer {
-            val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            val pageOffset = if (enableOrbit)
+              (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction else 0f
             val absOffset = abs(pageOffset).coerceIn(0f, 1f)
 
             // Orbit preset 3D transform:
@@ -99,7 +102,7 @@ fun CircularCarousel(
             scaleX = scale
             scaleY = scale
             rotationY = -24f * pageOffset.coerceIn(-1.2f, 1.2f)
-            rotationX = -8f
+            rotationX = if (enableOrbit) -8f else 0f
             translationY = 18f * absOffset
             alpha = 1f - 0.38f * absOffset
             cameraDistance = 14f * density
@@ -110,7 +113,7 @@ fun CircularCarousel(
               onPhotoClick(photo)
             } else {
               coroutineScope.launch {
-                pagerState.animateScrollToPage(page)
+                if (enableOrbit) pagerState.animateScrollToPage(page) else pagerState.scrollToPage(page)
               }
             }
           },

@@ -13,12 +13,13 @@ import com.example.locallens.ml.ModelDownloadWorker
 import com.example.locallens.search.SearchEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -32,14 +33,6 @@ sealed interface ModelState {
   data object Ready : ModelState
 }
 
-data class SearchState(
-  val query: String = "",
-  val searching: Boolean = false,
-  val results: List<PhotoRecord> = emptyList(),
-  val error: String? = null,
-)
-
-@OptIn(FlowPreview::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val graph = application.graph
 
@@ -56,22 +49,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   /** Photos already in the index, newest first. Refreshes as the background job adds more. */
   val indexed: StateFlow<List<PhotoRecord>> = _indexed
 
-  private val queries = MutableStateFlow("")
-
   init {
     observeDownload()
     viewModelScope.launch {
       graph.progress.collectLatest { _indexed.value = withContext(Dispatchers.IO) { graph.index.newestFirst() } }
     }
-    // Wait for a pause in typing, then search; a newer query cancels the one still running.
+    // Cancel on every edit, not after the debounce: the previous query must not write into the new one.
     viewModelScope.launch {
-      queries.debounce(300).collectLatest { runSearch(it) }
+      _search.map { it.request }.distinctUntilChanged().collectLatest { request ->
+        if (request.text.isNotBlank()) delay(300)
+        runSearch(request)
+      }
     }
   }
 
   fun onQueryChange(value: String) {
-    _search.update { it.copy(query = value) }
-    queries.value = value
+    _search.update { it.edit(value) }
   }
 
   fun startIndexing() {
@@ -108,20 +101,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  private suspend fun runSearch(query: String) {
-    if (query.isBlank() || _model.value != ModelState.Ready) {
-      _search.update { it.copy(searching = false, results = emptyList(), error = null) }
+  private suspend fun runSearch(request: SearchRequest) {
+    if (request.text.isBlank() || _model.value != ModelState.Ready) {
+      _search.update { it.complete(request) }
       return
     }
-    _search.update { it.copy(searching = true, error = null) }
     try {
       val index = withContext(Dispatchers.IO) { graph.index }
-      val results = SearchEngine(index) { graph.embedder() }.search(query)
-      _search.update { it.copy(searching = false, results = results) }
+      val results = SearchEngine(index) { graph.embedder() }.search(request.text)
+      _search.update { it.complete(request, results) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      _search.update { it.copy(searching = false, results = emptyList(), error = e.message ?: "Search failed") }
+      _search.update { it.complete(request, error = e.message ?: "Search failed") }
     }
   }
 }
