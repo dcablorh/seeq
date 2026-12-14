@@ -1,0 +1,139 @@
+name: Capture seeq v1.2 screens
+on:
+  push:
+    branches: [codex/release-v1.2-build]
+    paths: [.github/workflows/screens-v1.2.yml]
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build an emulator-only APK
+        run: |
+          sed -i 's/abiFilters += "arm64-v8a"/abiFilters += "x86_64"/' app/build.gradle.kts
+          bash gradlew :app:assembleDebug --console=plain
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Set up the screenshot script
+        run: |
+          cat > /tmp/seeq-screens.py <<'PY'
+          import atexit, re, subprocess, time, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          screens = Path("screens")
+          screens.mkdir(exist_ok=True)
+          package = "com.example.locallens"
+
+          def adb(*args):
+              return subprocess.check_output(["adb", *args], timeout=25)
+
+          def find(label, timeout=30, partial=False):
+              deadline = time.monotonic() + timeout
+              while time.monotonic() < deadline:
+                  try:
+                      adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+                      root = ET.fromstring(adb("shell", "cat", "/sdcard/window.xml"))
+                      for node in root.iter("node"):
+                          values = [node.get("text", ""), node.get("content-desc", "")]
+                          if any(label in value if partial else label == value for value in values):
+                              x1, y1, x2, y2 = map(int, re.findall(r"d+", node.attrib["bounds"]))
+                              return (x1+x2)//2, (y1+y2)//2
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(.5)
+              raise RuntimeError("Screen element did not appear: " + label)
+
+          def tap(label, timeout=30, partial=False):
+              x, y = find(label, timeout, partial)
+              adb("shell", "input", "tap", str(x), str(y))
+
+          def shot(name, wait=.35):
+              time.sleep(wait)
+              (screens / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+              print("Captured", name, flush=True)
+
+          atexit.register(lambda: print(adb("logcat", "-b", "crash", "-d").decode(errors="replace")[-10000:]))
+          adb("shell", "settings", "put", "secure", "anr_show_background", "0")
+          time.sleep(15)
+          adb("install", "-g", "app/build/outputs/apk/debug/app-debug.apk")
+          # Show the actual permission flow, then grant access through Android's prompt.
+          for permission in ("READ_MEDIA_VISUAL_USER_SELECTED", "READ_MEDIA_IMAGES"):
+              adb("shell", "pm", "revoke", package, "android.permission." + permission)
+          folder = "/sdcard/Pictures/Screenshots"
+          adb("shell", "mkdir", "-p", folder)
+          for color in ("blue", "red", "yellow", "white"):
+              fixture = Path("/tmp") / ("Screenshot_" + color + ".webp")
+              fixture.write_bytes(subprocess.check_output([
+                  "git", "show", "v1.1:app/src/main/res/drawable-nodpi/onb_car_" + color + ".webp",
+              ]))
+              remote = folder + "/" + fixture.name
+              adb("push", str(fixture), remote)
+              adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + remote)
+          adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+          find("Get started", 45)
+          adb("shell", "am", "force-stop", package)
+          adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+          shot("01-welcome-search", .3)
+          shot("02-welcome-clean-up", 3.5)
+          tap("Get started")
+          find("Allow photo access")
+          shot("03-photo-access")
+          tap("Allow photo access")
+          try:
+              tap("Allow all", 15, partial=True)
+          except RuntimeError:
+              adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_IMAGES")
+              adb("shell", "input", "keyevent", "4")
+              adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+          find("Set up Search")
+          shot("04-offline-search-setup")
+          tap("Set up Search")
+          shot("05-getting-search-ready", 1)
+          tap("Use Clean up")
+          find("Start review", 40)
+          shot("06-clean-up")
+          tap("Start review")
+          find("Keep")
+          shot("07-review-photo")
+          tap("Queue")
+          tap("Review queue (1)")
+          find("Remove from queue")
+          shot("08-review-queue")
+          tap("Search")
+          find("Your photos", 280)
+          shot("09-search-library")
+          tap("Search your photos", partial=True)
+          adb("shell", "input", "text", "car%sat%snight")
+          adb("shell", "input", "keyevent", "66")
+          find("Best matches", 60)
+          shot("10-search-results")
+          tap("Photo from ", partial=True)
+          find("Close")
+          shot("11-photo-preview")
+          PY
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_3a
+          disable-animations: false
+          script: python -u /tmp/seeq-screens.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seeq-v1.2-screens
+          path: screens
+          if-no-files-found: error

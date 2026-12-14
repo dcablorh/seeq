@@ -48,11 +48,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,6 +74,7 @@ import com.example.locallens.ui.theme.EyebrowText
 import com.example.locallens.ui.theme.FinderMark
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
+import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.Label
 import com.example.locallens.ui.theme.Mist
 import com.example.locallens.ui.theme.MotionCue
@@ -93,9 +94,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-private val StackBlue = Color(0xFFDCE8FF)
-private val StackLime = Color(0xFFE0F2AD)
-private val StackPeach = Color(0xFFF9DEC8)
 private val PaperMotionQueuePlacement = spring<IntOffset>(
   dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium,
 )
@@ -132,8 +130,8 @@ internal fun CleanupScreen(
   val view = LocalView.current
   val source = remember(context) { CleanupMediaSource(context.contentResolver) }
   var reload by remember { mutableIntStateOf(0) }
-  var group by remember { mutableStateOf<CleanupGroup?>(null) }
-  var queueOpen by remember { mutableStateOf(false) }
+  var reviewing by rememberSaveable { mutableStateOf(false) }
+  var queueOpen by rememberSaveable { mutableStateOf(false) }
   var lastMessage by remember { mutableStateOf<String?>(null) }
   var settlingCard by remember { mutableStateOf<CleanupPhotoKey?>(null) }
   var selectedOnly by remember(context) { mutableStateOf(hasSelectedPhotoAccess(context)) }
@@ -151,7 +149,7 @@ internal fun CleanupScreen(
   fun back() {
     settlingCard = null
     lastMessage = null
-    if (queueOpen) queueOpen = false else group = null
+    if (queueOpen) queueOpen = false else reviewing = false
   }
 
   // The state is keyed by the query generation so stale rows disappear as soon as access is rechecked.
@@ -169,12 +167,10 @@ internal fun CleanupScreen(
     }
     state
   }
-  BackHandler(enabled = group != null || queueOpen, onBack = ::back)
-  val page = if (queueOpen) "queue" else group?.name ?: "desk"
+  BackHandler(enabled = reviewing || queueOpen, onBack = ::back)
+  val page = if (queueOpen) "queue" else if (reviewing) "review" else "desk"
   val photosFromQuery = (loaded as? CleanupLoad.Available)?.photos
-  val decks = remember(photosFromQuery) {
-    photosFromQuery?.let { photos -> CleanupGroup.entries.associateWith { cleanupGroup(photos, it) } }.orEmpty()
-  }
+  val reviewPhotos = remember(photosFromQuery) { cleanupReviewPhotos(photosFromQuery.orEmpty()) }
   fun describeBytes(bytes: Long) = if (bytes > 0L) Formatter.formatFileSize(context, bytes) else "—"
 
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -188,30 +184,20 @@ internal fun CleanupScreen(
           item(key = "header") {
             val title = when {
               queueOpen -> "Review queue"
-              group != null -> group!!.label
-              else -> "Review desk"
+              reviewing -> "Review photos"
+              else -> "Clean up"
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              if (queueOpen || group != null) {
+              if (queueOpen || reviewing) {
                 TextButton(onClick = ::back) { Text("Back") }
               }
-              EyebrowText("Seeq / Tool 02")
               Text(title, style = MaterialTheme.typography.headlineMedium, color = Ink)
-              Text(
-                when {
-                  queueOpen -> "A temporary list, not Trash. Your photos are unchanged."
-                  group != null -> "Swipe right to keep or left to queue. Nothing is deleted."
-                  else -> "Tidy at your pace. Only photos you’ve allowed are shown."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = Ink,
-              )
               // Keep the live region present so a new message can be spoken without moving focus.
               Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 lastMessage?.let { message ->
                   PaperArrival(message, 5.dp, Modifier.fillMaxWidth()) {
                     Text(message, color = Ink, style = MaterialTheme.typography.bodySmall,
-                      modifier = Modifier.background(StackBlue, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
+                      modifier = Modifier.background(Mist, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
                   }
                 }
               }
@@ -220,8 +206,7 @@ internal fun CleanupScreen(
 
           if (selectedOnly) item(key = "selected_photos") {
             DeskPanel {
-              EyebrowText("Selected photos only")
-              Text("Android is showing Seeq only the photos you’ve shared. You can change access in Android settings.", color = Ink)
+              Text("Reviewing the photos you shared with Seeq.", color = Ink)
             }
           }
 
@@ -247,8 +232,8 @@ internal fun CleanupScreen(
                     DesktopReceipt(
                       eyebrow = "Staged only",
                       title = queued.size.toString() + " queued",
-                      supporting = if (queued.isEmpty()) "Queue photos from a deck to review them here."
-                        else "Listed size: " + describeBytes(totalKnownBytes(queued)) + ". No storage has been reclaimed.",
+                      supporting = if (queued.isEmpty()) "Photos you queue during review appear here."
+                        else "${describeBytes(totalKnownBytes(queued))} in this review. Photos stay in your library.",
                     )
                   }
                   items(queued, key = { it.key.volume + ":" + it.key.id }) { photo ->
@@ -263,7 +248,6 @@ internal fun CleanupScreen(
                           previewSize = 160, scale = ContentScale.Crop, announceFallback = false,
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                          EyebrowText("Queued photo")
                           Text(photo.name ?: "Unnamed photo", color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                           Text(photoDetails(photo, describeBytes(photo.estimatedBytes)), style = MaterialTheme.typography.bodySmall, color = Ink)
                         }
@@ -279,20 +263,19 @@ internal fun CleanupScreen(
                     DeskButton("Undo last choice", onClick = ::undo)
                   }
                 }
-                group != null -> {
-                  val selectedGroup = group!!
-                  val all = decks[selectedGroup].orEmpty()
+                reviewing -> {
+                  val all = reviewPhotos
                   val remaining = ledger.remaining(all)
                   val busy = remaining.firstOrNull()?.key?.let { it == settlingCard } == true
                   if (remaining.isEmpty()) {
                     item(key = "end") {
                       DesktopReceipt(
                         eyebrow = "Review desk",
-                        title = if (all.isEmpty()) "No photos in this deck" else "Deck complete",
+                        title = if (all.isEmpty()) "No photos to review" else "Review complete",
                         supporting = when {
                           all.isNotEmpty() -> "Your choices are temporary. No files were changed."
                           selectedOnly -> "None of the photos you’ve shared match this deck."
-                          else -> "This deck only uses MediaStore details from photos currently available to Seeq."
+                          else -> "No screenshots or large photos were found."
                         },
                       )
                     }
@@ -329,35 +312,36 @@ internal fun CleanupScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                       DeskButton("Undo", enabled = !busy && ledger.marks.isNotEmpty(), modifier = Modifier.weight(1f),
                         onClick = ::undo)
-                      DeskButton("Queue (" + queued.size + ")", enabled = !busy, modifier = Modifier.weight(1f),
+                      DeskButton("Review queue (${queued.size})", enabled = !busy, modifier = Modifier.weight(1f),
                         onClick = { lastMessage = null; queueOpen = true })
                     }
                   }
                 }
                 else -> {
-                  item(key = "desk_intro") {
-                    DesktopReceipt(
-                      eyebrow = "On-device / Read only",
-                      title = "Make room for the good stuff.",
-                      supporting = "Sort accessible photos into a temporary review queue. No uploads, no deletion.",
-                    )
-                  }
-                  val screens = ledger.remaining(decks[CleanupGroup.Screenshots].orEmpty())
-                  val large = ledger.remaining(decks[CleanupGroup.LargePhotos].orEmpty())
-                  item(key = "screens") {
-                    DeckTile("01 / Saved screens", "Screenshots", screens.size.toString() + " to review", StackBlue) {
-                      group = CleanupGroup.Screenshots
-                    }
-                  }
-                  item(key = "large") {
-                    DeckTile("02 / 8 MB and up", "Large photos",
-                      large.size.toString() + " to review · " + describeBytes(totalKnownBytes(large)), StackLime) {
-                      group = CleanupGroup.LargePhotos
-                    }
-                  }
-                  item(key = "queue_entry") {
-                    DeckTile("03 / Nothing deleted", "Review queue", queued.size.toString() + " queued this session", StackPeach) {
-                      queueOpen = true
+                  val remaining = ledger.remaining(reviewPhotos)
+                  item(key = "review") {
+                    DeskPanel {
+                      Text(
+                        if (remaining.isEmpty()) "You're caught up" else "${remaining.size} photos to review",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Ink,
+                      )
+                      Text("Screenshots and large photos. Your choices stay in a review queue.", color = Ink)
+                      if (remaining.isNotEmpty()) {
+                        InkButton("Start review", modifier = Modifier.fillMaxWidth(), onClick = {
+                          lastMessage = null
+                          reviewing = true
+                        })
+                      }
+                      if (queued.isNotEmpty()) {
+                        DeskButton("Review queue (${queued.size})", modifier = Modifier.fillMaxWidth(), onClick = {
+                          lastMessage = null
+                          queueOpen = true
+                        })
+                      }
+                      if (remaining.isEmpty() && ledger.marks.isNotEmpty()) {
+                        TextButton(onClick = ::undo) { Text("Undo last choice") }
+                      }
                     }
                   }
                 }
@@ -383,7 +367,7 @@ private fun DesktopReceipt(eyebrow: String, title: String, supporting: String, c
   if (complete) {
     PaperArrival(title, 9.dp, cue = MotionCue.Receipt) {
       DeskPanel {
-        FinderMark(tint = StackLime, checked = true)
+        FinderMark(tint = Mist, checked = true)
         EyebrowText(eyebrow)
         Text(title, style = MaterialTheme.typography.headlineSmall, color = Ink,
           modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -400,30 +384,23 @@ private fun DesktopReceipt(eyebrow: String, title: String, supporting: String, c
 }
 
 @Composable
-private fun DeckTile(eyebrow: String, title: String, supporting: String, color: Color, onClick: () -> Unit) {
-  Button(
-    onClick = onClick,
-    modifier = Modifier.fillMaxWidth(),
-    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Ink),
-    shape = CardShape,
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 15.dp),
-  ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      EyebrowText(eyebrow)
-      Text(title, style = MaterialTheme.typography.titleLarge)
-      Text(supporting, style = MaterialTheme.typography.bodySmall)
-    }
-    Text("↗", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp))
-  }
-}
-
-@Composable
 private fun DeskButton(
   label: String,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  primary: Boolean = false,
   onClick: () -> Unit,
 ) {
+  if (primary) {
+    Button(
+      onClick = onClick,
+      modifier = modifier.heightIn(min = 48.dp),
+      enabled = enabled,
+      shape = ButtonShape,
+      colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper),
+    ) { Text(label) }
+    return
+  }
   OutlinedButton(
     onClick = onClick,
     modifier = modifier.heightIn(min = 48.dp),
@@ -446,7 +423,7 @@ private fun ReviewDeck(
   val scope = rememberCoroutineScope()
   val reduced = !motionEnabled()
   Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-    EyebrowText("Remaining / " + remaining + " of " + total)
+    Text("${total - remaining + 1} of $total", style = MaterialTheme.typography.labelLarge, color = Ink)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().aspectRatio(1.08f).clipToBounds()) {
       val width = with(LocalDensity.current) { maxWidth.toPx() }
       var offset by remember(photo.key) { mutableFloatStateOf(0f) }
@@ -476,12 +453,12 @@ private fun ReviewDeck(
         }
       }
 
-      Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).background(StackBlue, CardShape))
+      Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).background(Mist, CardShape))
       Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp).graphicsLayer {
         val lift = if (reduced || width <= 0f) 0f else (abs(offset) / width).coerceIn(0f, 1f)
         scaleX = 1f + 0.025f * lift
         translationY = -4.dp.toPx() * lift
-      }.background(StackLime, CardShape))
+      }.background(Mist, CardShape))
       PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
         Box(
           modifier = Modifier
@@ -512,7 +489,7 @@ private fun ReviewDeck(
               style = Label,
               color = Ink,
               modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
-                .padding(12.dp).background(if (willKeep) StackLime else StackPeach, ButtonShape).padding(10.dp),
+                .padding(12.dp).background(if (willKeep) Paper else Mist, ButtonShape).padding(10.dp),
             )
           }
         }
@@ -526,7 +503,7 @@ private fun ReviewDeck(
           onClick = { scope.launch { settle(ReviewChoice.Queue) } })
         DeskButton("Skip", modifier = Modifier.weight(1f), enabled = !moving,
           onClick = { scope.launch { settle(ReviewChoice.Skip) } })
-        DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving,
+        DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving, primary = true,
           onClick = { scope.launch { settle(ReviewChoice.Keep) } })
       }
     }

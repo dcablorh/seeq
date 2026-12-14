@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -41,10 +42,10 @@ internal fun SetupPage(
         verticalArrangement = Arrangement.spacedBy(18.dp),
       ) {
         if (step != null) SetupProgress(step)
-        EyebrowText(eyebrow)
+        Text(eyebrow, style = MaterialTheme.typography.titleMedium, color = Ink)
         Text(
           headline,
-          style = MaterialTheme.typography.headlineSmall,
+          style = MaterialTheme.typography.headlineLarge,
           color = Ink,
           modifier = Modifier.semantics { heading() },
         )
@@ -62,9 +63,8 @@ internal fun SetupPage(
 @Composable
 private fun SetupProgress(step: Int) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    EyebrowText("Setup $step of 3")
     Row(
-      Modifier.fillMaxWidth().clearAndSetSemantics {},
+      Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Step $step of 3" },
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       for (index in 1..3) {

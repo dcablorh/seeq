@@ -77,11 +77,11 @@ fun CircularCarousel(
   ) {
     HorizontalPager(
       state = pagerState,
-      contentPadding = PaddingValues(horizontal = 88.dp),
-      pageSpacing = 16.dp,
+      contentPadding = PaddingValues(horizontal = 48.dp),
+      pageSpacing = 8.dp,
       modifier = Modifier
         .fillMaxWidth()
-        .height(290.dp),
+        .height(188.dp),
     ) { page ->
       val photo = photos[page]
 

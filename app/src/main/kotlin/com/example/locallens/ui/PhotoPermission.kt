@@ -11,9 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.example.locallens.ui.theme.BulletRow
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.SetupPage
 import androidx.compose.material3.MaterialTheme
@@ -72,8 +70,8 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
 
   SetupPage(
     step = setupStep,
-    eyebrow = "PHOTO ACCESS / ON THIS DEVICE",
-    headline = "Choose what Seeq can see.",
+    eyebrow = "Photo access",
+    headline = "Your photos stay here.",
     modifier = modifier,
     actions = {
       if (state == AskState.PermanentlyDenied) {
@@ -93,21 +91,20 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
       }
     },
   ) {
+    if (setupStep != null) com.example.locallens.ui.main.SetupDemo(privateLibrary = true)
     Text(
       when (state) {
-        AskState.First -> "Seeq needs photo access to search and organize the library you share. Your photos stay on this phone."
+        AskState.First -> if (Build.VERSION.SDK_INT >= 34) {
+          "Choose specific photos or your full library. Seeq searches and reviews only what you share."
+        } else {
+          "Allow photo access to search and review your library on this phone."
+        }
         AskState.Rationale -> "No photos were shared. You can try again to use Search or Clean up."
         AskState.PermanentlyDenied -> "Photo access is off. Grant it in Android Settings to use Search or Clean up."
       },
       style = MaterialTheme.typography.bodyLarge,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
-    Column {
-      if (Build.VERSION.SDK_INT >= 34) {
-        BulletRow("Share selected photos or your full library in the Android prompt.")
-      }
-      BulletRow("Search and Clean up only see photos you share.")
-      BulletRow("No uploads or account. Change access any time in Settings.")
-    }
+
   }
 }
