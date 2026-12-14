@@ -81,6 +81,10 @@ internal fun cleanupGroup(photos: List<CleanupPhoto>, group: CleanupGroup): List
   }
 }
 
+internal fun cleanupReviewPhotos(photos: List<CleanupPhoto>): List<CleanupPhoto> =
+  (cleanupGroup(photos, CleanupGroup.Screenshots) + cleanupGroup(photos, CleanupGroup.LargePhotos))
+    .distinctBy(CleanupPhoto::key)
+
 internal fun swipeDecision(offset: Float, width: Float): ReviewChoice? {
   if (!offset.isFinite() || !width.isFinite() || width <= 0f) return null
   val threshold = width * 0.27f

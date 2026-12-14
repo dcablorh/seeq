@@ -17,9 +17,9 @@ with no internet connection.
 
 ## Download and install
 
-Download [`seeq-1.1-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.1/seeq-1.1-arm64.apk)
-from the [v1.1 release](https://github.com/dcablorh/seeq/releases/tag/v1.1). This release adds the Clean up desk
-and updates onboarding, visual-search ranking, and photo interactions.
+Download [`seeq-1.2-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.2/seeq-1.2-arm64.apk)
+from the [v1.2 release](https://github.com/dcablorh/seeq/releases/tag/v1.2). It includes the redesigned Search,
+Clean up, and onboarding screens.
 
 **Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
 32-bit ARM or x86 devices.
@@ -83,14 +83,12 @@ See [interaction details](docs/interaction-motion.md), [visual ranking](docs/sea
 
 ## First run
 
-Current `main` explains Search and Clean up before asking for photo access. Then choose:
+Onboarding demonstrates Search and Clean up before asking for photo access. After setup, switch between them using the bottom tabs.
 
 | Choice | What happens |
 | --- | --- |
-| **Download search model** | Downloads about 155 MB once. After initial photo indexing, Search works offline. |
-| **Open Clean up first** | Starts local photo review without the Search download. You can set up Search later. |
-
-The published v1.0 APK has the original first-run flow and does not offer **Open Clean up first**.
+| **Set up Search** | Downloads about 155 MB once. After initial photo indexing, Search works offline. |
+| **Use Clean up** | Starts local photo review without the Search download. You can set up Search later. |
 
 ---
 
@@ -283,8 +281,8 @@ delay is short and linear.
    with photo context, without changing the stored image embeddings.
 4. `VectorIndex` scans the eligible vectors, keeps a bounded set of candidates and prunes weaker visual matches.
    The carousel shows up to 20 results and the grid shows the returned set, rather than always showing 60.
-5. Pending, empty and error states have distinct feedback. The carousel collapses as you scroll, and a photo opens
-   in the in-app preview with an optional action for the external gallery.
+5. Pending, empty and error states have distinct feedback. The carousel scrolls with the result grid. Tap a photo
+   to open its preview, which also offers an action for the external gallery.
 
 The vector scan is exact; the final ranking and pruning are heuristics, not guarantees. The published v1.0 APK
 does not contain the newer query blending, pruning, Search state handling or built-in preview.

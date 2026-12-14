@@ -5,13 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,13 +21,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.locallens.ui.theme.ButtonShape
-import com.example.locallens.ui.theme.CardShape
-import com.example.locallens.ui.theme.Hairline
-import com.example.locallens.ui.theme.InfoRow
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.Mist
-import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperArrival
 import com.example.locallens.ui.theme.SetupPage
 import com.example.locallens.ui.theme.motionEnabled
@@ -70,28 +62,28 @@ private fun ModelSetup(
   val body = MaterialTheme.typography.bodyLarge
   val statusModifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   val headline = when (state) {
-    is ModelState.Downloading -> "Downloading for Search"
-    is ModelState.Failed -> "Download interrupted"
+    is ModelState.Downloading -> "Getting Search ready"
+    is ModelState.Failed -> "Search setup paused"
     ModelState.Ready -> "Search is ready"
-    else -> "Set up photo search"
+    else -> "Give your photos a search bar."
   }
   SetupPage(
     step = step,
-    eyebrow = "SEARCH / ONE-TIME DOWNLOAD",
+    eyebrow = "Offline search",
     headline = headline,
     actions = {
       when (state) {
-        is ModelState.Failed -> InkButton("Retry download", onClick = onDownload, modifier = Modifier.fillMaxWidth())
+        is ModelState.Failed -> InkButton("Try again", onClick = onDownload, modifier = Modifier.fillMaxWidth())
         is ModelState.Downloading, ModelState.Ready -> Unit
-        else -> InkButton("Download search model", onClick = onDownload, modifier = Modifier.fillMaxWidth())
+        else -> InkButton("Set up Search", onClick = onDownload, modifier = Modifier.fillMaxWidth())
       }
-      if (onOpenCleanup != null) {
+      if (onOpenCleanup != null && state != ModelState.Ready) {
         OutlinedButton(
           onClick = onOpenCleanup,
           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
           shape = ButtonShape,
         ) {
-          Text("Open Clean up first", color = Ink)
+          Text("Use Clean up", color = Ink)
         }
       }
     },
@@ -99,12 +91,14 @@ private fun ModelSetup(
     when (state) {
       is ModelState.Downloading -> {
         val fraction = state.fraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        SearchPreparation(fraction)
         Text(
-          "You can use Clean up while the download runs. Search will work offline once it's ready.",
+          "Search will work offline after this one-time download.",
           style = body,
           color = Ink,
         )
         if (fraction != null) {
+          Text("${(fraction * 100).toInt()}% ready", style = MaterialTheme.typography.labelLarge, color = Ink)
           LinearProgressIndicator(
             progress = { fraction },
             modifier = Modifier.fillMaxWidth(),
@@ -114,7 +108,7 @@ private fun ModelSetup(
         } else if (motionEnabled()) {
           LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
         } else {
-          Text("Preparing your download…", style = body, modifier = statusModifier)
+          Text("Preparing offline search…", style = body, modifier = statusModifier)
         }
       }
       is ModelState.Failed -> {
@@ -123,24 +117,13 @@ private fun ModelSetup(
       }
       ModelState.Ready -> Text("Getting your local search workspace ready.", style = body, modifier = statusModifier)
       else -> {
+        SearchPreparation(1f)
         Text(
-          "To recognize descriptions like “car at night,” Seeq needs a one-time download. The model runs on this phone; your photos aren't part of the download.",
+          "Find photos by describing them, even offline. Setup downloads about 155 MB once.",
           style = body,
           color = Ink,
         )
-        Column(
-          Modifier.fillMaxWidth().background(Paper, CardShape).border(1.dp, Hairline, CardShape)
-            .padding(horizontal = 16.dp),
-        ) {
-          InfoRow("Download", "About 155 MB")
-          InfoRow("After setup", "Search offline")
-          InfoRow("Clean up", "No model needed")
-        }
-        Text(
-          "Wi-Fi is recommended. You can decline download progress notifications and still download.",
-          style = MaterialTheme.typography.bodyMedium,
-          color = Ink,
-        )
+        Text(if (onOpenCleanup != null) "Use Wi-Fi for setup, or start with Clean up." else "Wi-Fi is recommended for setup.", style = MaterialTheme.typography.bodyMedium, color = Ink)
       }
     }
   }

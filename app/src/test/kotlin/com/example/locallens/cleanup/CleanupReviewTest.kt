@@ -37,6 +37,18 @@ class CleanupReviewTest {
     assertEquals(listOf(photos[2], photos[0]), cleanupGroup(photos, CleanupGroup.Screenshots))
   }
 
+  @Test fun combinedReviewShowsEachSuggestionOnce() {
+    val screenshot = photo(1, "Screenshot.png")
+    val overlapping = photo(2, "Screenshot_02.png", bytes = LARGE_PHOTO_BYTES)
+    val large = photo(3, bytes = LARGE_PHOTO_BYTES + 1)
+    val ordinary = photo(4)
+
+    assertEquals(
+      listOf(overlapping, screenshot, large),
+      cleanupReviewPhotos(listOf(ordinary, screenshot, large, overlapping)),
+    )
+  }
+
   @Test fun keepsQueueAndUndoConsistentAcrossOverlappingGroups() {
     val a = photo(1)
     val b = photo(2)
