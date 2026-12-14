@@ -29,7 +29,7 @@ jobs:
       - name: Set up the screenshot script
         run: |
           cat > /tmp/seeq-screens.py <<'PY'
-          import re, subprocess, time, xml.etree.ElementTree as ET
+          import atexit, re, subprocess, time, xml.etree.ElementTree as ET
           from pathlib import Path
 
           screens = Path("screens")
@@ -64,6 +64,9 @@ jobs:
               (screens / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
               print("Captured", name, flush=True)
 
+          atexit.register(lambda: print(adb("logcat", "-b", "crash", "-d").decode(errors="replace")[-10000:]))
+          adb("shell", "settings", "put", "secure", "anr_show_background", "0")
+          time.sleep(15)
           adb("install", "-g", "app/build/outputs/apk/debug/app-debug.apk")
           # Show the actual permission flow, then grant access through Android's prompt.
           for permission in ("READ_MEDIA_VISUAL_USER_SELECTED", "READ_MEDIA_IMAGES"):
@@ -78,9 +81,12 @@ jobs:
               remote = folder + "/" + fixture.name
               adb("push", str(fixture), remote)
               adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + remote)
-          adb("shell", "am", "start", "-n", package + "/.MainActivity")
-          shot("01-welcome-search", 2)
-          shot("02-welcome-clean-up", 2)
+          adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+          find("Get started", 45)
+          adb("shell", "am", "force-stop", package)
+          adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+          shot("01-welcome-search", .3)
+          shot("02-welcome-clean-up", 3.5)
           tap("Get started")
           find("Allow photo access")
           shot("03-photo-access")
@@ -90,7 +96,7 @@ jobs:
           except RuntimeError:
               adb("shell", "pm", "grant", package, "android.permission.READ_MEDIA_IMAGES")
               adb("shell", "input", "keyevent", "4")
-              adb("shell", "am", "start", "-n", package + "/.MainActivity")
+              adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
           find("Set up Search")
           shot("04-offline-search-setup")
           tap("Set up Search")
@@ -120,9 +126,9 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_3a
           disable-animations: false
           script: python -u /tmp/seeq-screens.py
       - if: always()
