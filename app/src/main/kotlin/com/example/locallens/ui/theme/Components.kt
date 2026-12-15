@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -44,7 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 val CardShape = RoundedCornerShape(16.dp)
-val ButtonShape = RoundedCornerShape(8.dp)
+val ButtonShape = RoundedCornerShape(22.dp)
 val PillShape = RoundedCornerShape(160.dp)
 
 /** Canvas gray with a 1px hairline grid, like graph paper. */
@@ -65,25 +68,46 @@ fun Modifier.paperGrid(spacing: Int = 36): Modifier = this
     }
   }
 
-/** The one filled button style: ink fill, white tracked mono label. */
 @Composable
 fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  ActionButton(text, onClick, modifier, enabled, filled = true)
+}
+
+@Composable
+internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  ActionButton(text, onClick, modifier, enabled, filled = false)
+}
+
+@Composable
+private fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, filled: Boolean) {
   val interactions = remember { MutableInteractionSource() }
   val pressed by interactions.collectIsPressedAsState()
   val animatePress = motionEnabled()
-  val scale by animateFloatAsState(if (pressed && enabled && animatePress) 0.973f else 1f,
-    animationSpec = PaperMotion.settle, label = "Button press")
+  val scale by animateFloatAsState(
+    if (pressed && enabled && animatePress) .975f else 1f,
+    animationSpec = PaperMotion.settle, label = "Button press",
+  )
+  val foreground = when {
+    !enabled -> Ink.copy(alpha = .48f)
+    filled -> Paper
+    else -> Ink
+  }
+  val background = when {
+    !enabled -> Mist
+    filled -> Ink
+    else -> Canvas
+  }
   Box(
-    modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = if (animatePress) scale else 1f; scaleY = scaleX }
-      .clip(ButtonShape).background(if (enabled) Ink else Mist)
+    modifier.heightIn(min = 52.dp).graphicsLayer { scaleX = if (animatePress) scale else 1f; scaleY = scaleX }
+      .clip(PillShape).background(background)
+      .then(if (!filled && enabled) Modifier.border(1.dp, Hairline, PillShape) else Modifier)
       .clickable(
         enabled = enabled, role = Role.Button, interactionSource = interactions,
         indication = LocalIndication.current, onClick = onClick,
-      ).padding(horizontal = 18.dp, vertical = 8.dp),
+      ).padding(horizontal = 18.dp, vertical = 10.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Text(text.uppercase(), style = Label, color = if (enabled) Paper else Ink.copy(alpha = 0.6f),
-      textAlign = TextAlign.Center)
+    Text(text, style = MaterialTheme.typography.labelLarge, color = foreground, textAlign = TextAlign.Center)
   }
 }
 
@@ -176,25 +200,41 @@ fun PillSearchBar(
       .fillMaxWidth()
       .background(Canvas, PillShape)
       .border(1.dp, Hairline, PillShape)
-      .padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+      .padding(start = 16.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     BasicTextField(
       value = value,
       onValueChange = onValueChange,
-      modifier = Modifier.weight(1f).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+      modifier = Modifier.weight(1f).heightIn(min = 48.dp).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
       enabled = enabled,
       singleLine = true,
-      textStyle = LabelLarge.copy(color = Ink),
+      textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
       cursorBrush = SolidColor(Ink),
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
       keyboardActions = KeyboardActions(onSearch = { if (enabled && value.isNotBlank()) onSearch() }),
       decorationBox = { inner ->
-        if (value.isEmpty()) Text(placeholder.uppercase(), style = LabelLarge, color = Ink.copy(alpha = 0.55f))
-        inner()
+        Box(contentAlignment = Alignment.CenterStart) {
+          if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Ink.copy(alpha = .64f))
+          inner()
+        }
       },
     )
+    if (value.isNotEmpty()) {
+      IconButton(
+        onClick = { onValueChange("") },
+        enabled = enabled,
+        modifier = Modifier.semantics { contentDescription = "Clear search" },
+      ) {
+        androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+          val inset = 3.dp.toPx()
+          val far = size.width - inset
+          drawLine(Ink, Offset(inset, inset), Offset(far, far), strokeWidth = 1.5.dp.toPx())
+          drawLine(Ink, Offset(far, inset), Offset(inset, far), strokeWidth = 1.5.dp.toPx())
+        }
+      }
+    }
     InkButton("Search", onClick = onSearch, enabled = enabled && value.isNotBlank())
   }
 }

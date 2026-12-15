@@ -81,7 +81,7 @@ fun CircularCarousel(
       pageSpacing = 8.dp,
       modifier = Modifier
         .fillMaxWidth()
-        .height(188.dp),
+        .height(300.dp),
     ) { page ->
       val photo = photos[page]
 

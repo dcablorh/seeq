@@ -1,129 +1,85 @@
 package com.example.locallens.ui.main
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.example.locallens.ui.theme.ButtonShape
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
-import com.example.locallens.ui.theme.Mist
 import com.example.locallens.ui.theme.PaperArrival
+import com.example.locallens.ui.theme.QuietButton
 import com.example.locallens.ui.theme.SetupPage
-import com.example.locallens.ui.theme.motionEnabled
 
-/** One-time setup for Search. Clean up does not use this model. */
 @Composable
 fun ModelSetupScreen(
   viewModel: MainViewModel,
   state: ModelState,
-  setupStep: Int? = null,
+  onBack: (() -> Unit)? = null,
   onOpenCleanup: (() -> Unit)? = null,
 ) {
-  val context = LocalContext.current
-  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-    // The model downloads whether or not progress notifications are allowed.
-    viewModel.downloadModel()
-  }
-  val onDownload = {
-    val needsAsk = Build.VERSION.SDK_INT >= 33 &&
-      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-        PackageManager.PERMISSION_GRANTED
-    if (needsAsk) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.downloadModel()
-  }
   PaperArrival(state::class, 6.dp, Modifier.fillMaxSize()) {
-    ModelSetup(state, setupStep, onDownload, onOpenCleanup)
+    ModelSetup(state, onBack, viewModel::downloadModel, onOpenCleanup)
   }
 }
 
 @Composable
 private fun ModelSetup(
   state: ModelState,
-  step: Int?,
+  onBack: (() -> Unit)?,
   onDownload: () -> Unit,
   onOpenCleanup: (() -> Unit)?,
 ) {
   val body = MaterialTheme.typography.bodyLarge
-  val statusModifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+  val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   val headline = when (state) {
     is ModelState.Downloading -> "Getting Search ready"
     is ModelState.Failed -> "Search setup paused"
     ModelState.Ready -> "Search is ready"
-    else -> "Give your photos a search bar."
+    ModelState.Missing -> "Search without a connection."
   }
   SetupPage(
-    step = step,
-    eyebrow = "Offline search",
+    label = "Offline Search",
     headline = headline,
+    onBack = onBack,
     actions = {
       when (state) {
         is ModelState.Failed -> InkButton("Try again", onClick = onDownload, modifier = Modifier.fillMaxWidth())
+        ModelState.Missing -> InkButton("Set up Search", onClick = onDownload, modifier = Modifier.fillMaxWidth())
         is ModelState.Downloading, ModelState.Ready -> Unit
-        else -> InkButton("Set up Search", onClick = onDownload, modifier = Modifier.fillMaxWidth())
       }
       if (onOpenCleanup != null && state != ModelState.Ready) {
-        OutlinedButton(
-          onClick = onOpenCleanup,
-          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-          shape = ButtonShape,
-        ) {
-          Text("Use Clean up", color = Ink)
-        }
+        QuietButton("Open Clean up", onClick = onOpenCleanup, modifier = Modifier.fillMaxWidth())
       }
     },
   ) {
     when (state) {
       is ModelState.Downloading -> {
         val fraction = state.fraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-        SearchPreparation(fraction)
-        Text(
-          "Search will work offline after this one-time download.",
-          style = body,
-          color = Ink,
-        )
+        Text("This only happens once. Your photos stay on this device.", style = body, color = Ink)
+        SearchPreparation(fraction, active = true)
         if (fraction != null) {
           Text("${(fraction * 100).toInt()}% ready", style = MaterialTheme.typography.labelLarge, color = Ink)
-          LinearProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier.fillMaxWidth(),
-            color = Ink,
-            trackColor = Mist,
-          )
-        } else if (motionEnabled()) {
-          LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
         } else {
-          Text("Preparing offline search…", style = body, modifier = statusModifier)
+          Text("Preparing offline Search", style = body, modifier = status)
+        }
+        if (onOpenCleanup != null) {
+          Text("You can use Clean up while Search gets ready.", style = body, color = Ink.copy(alpha = .72f))
         }
       }
       is ModelState.Failed -> {
-        Text("Try again, or use Clean up without downloading anything.", style = body, color = Ink)
-        Text(state.message, style = body, color = MaterialTheme.colorScheme.error, modifier = statusModifier)
+        Text("Check your connection and try again. You can still use Clean up.", style = body, color = Ink, modifier = status)
       }
-      ModelState.Ready -> Text("Getting your local search workspace ready.", style = body, modifier = statusModifier)
-      else -> {
-        SearchPreparation(1f)
-        Text(
-          "Find photos by describing them, even offline. Setup downloads about 155 MB once.",
-          style = body,
-          color = Ink,
-        )
-        Text(if (onOpenCleanup != null) "Use Wi-Fi for setup, or start with Clean up." else "Wi-Fi is recommended for setup.", style = MaterialTheme.typography.bodyMedium, color = Ink)
+      ModelState.Ready -> Text("Opening your photo library.", style = body, modifier = status)
+      ModelState.Missing -> {
+        Text("A one-time download of about 155 MB lets you find photos by description, even offline.", style = body, color = Ink)
+        SearchPreparation(fraction = null, active = false)
+        Text("Use Wi-Fi if available.", style = body, color = Ink.copy(alpha = .72f))
       }
     }
   }

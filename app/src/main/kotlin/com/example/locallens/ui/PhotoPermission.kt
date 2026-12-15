@@ -11,7 +11,9 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.SetupPage
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.example.locallens.R
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +57,12 @@ private enum class AskState { First, Rationale, PermanentlyDenied }
 
 /** Explains why photo access is needed and walks through ask, rationale, and "open Settings". */
 @Composable
-fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, setupStep: Int? = null) {
+fun PhotoPermissionScreen(
+  onResult: () -> Unit,
+  modifier: Modifier = Modifier,
+  accessPurpose: String? = null,
+  onBack: (() -> Unit)? = null,
+) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val activity: Activity? = LocalActivity.current
   var state by rememberSaveable { mutableStateOf(AskState.First) }
@@ -69,10 +79,10 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
   }
 
   SetupPage(
-    step = setupStep,
-    eyebrow = "Photo access",
-    headline = "Your photos stay here.",
+    label = "Photo access",
+    headline = "You choose what Seeq sees.",
     modifier = modifier,
+    onBack = onBack,
     actions = {
       if (state == AskState.PermanentlyDenied) {
         InkButton("Open Settings", modifier = Modifier.fillMaxWidth(), onClick = {
@@ -84,20 +94,20 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
         })
       } else {
         InkButton(
-          "Allow photo access",
+          if (Build.VERSION.SDK_INT >= 34) "Choose photos" else "Allow photo access",
           modifier = Modifier.fillMaxWidth(),
           onClick = { launcher.launch(photoPermissions()) },
         )
       }
     },
   ) {
-    if (setupStep != null) com.example.locallens.ui.main.SetupDemo(privateLibrary = true)
     Text(
       when (state) {
         AskState.First -> if (Build.VERSION.SDK_INT >= 34) {
-          "Choose specific photos or your full library. Seeq searches and reviews only what you share."
+          val purpose = accessPurpose ?: "use Search and Clean up"
+          "Choose selected photos or your full library to $purpose. Your photos stay on this device."
         } else {
-          "Allow photo access to search and review your library on this phone."
+          "Allow photo access to ${accessPurpose ?: "search and review your library"}. Your photos stay on this device."
         }
         AskState.Rationale -> "No photos were shared. You can try again to use Search or Clean up."
         AskState.PermanentlyDenied -> "Photo access is off. Grant it in Android Settings to use Search or Clean up."
@@ -105,6 +115,8 @@ fun PhotoPermissionScreen(onResult: () -> Unit, modifier: Modifier = Modifier, s
       style = MaterialTheme.typography.bodyLarge,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
-
+    if (state == AskState.First && onBack != null) {
+      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(144.dp))
+    }
   }
 }

@@ -11,8 +11,8 @@ android {
     applicationId = "com.example.locallens"
     minSdk = 29
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2"
+    versionCode = 4
+    versionName = "1.3"
 
     // ONNX Runtime ships native code for every phone architecture; keeping only 64-bit ARM (nearly every phone
     // made in the last several years) removes most of the download.

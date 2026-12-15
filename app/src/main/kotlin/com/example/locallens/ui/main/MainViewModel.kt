@@ -44,6 +44,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   val indexProgress: StateFlow<IndexProgress> = graph.progress
 
+  private var deletedIds = emptySet<Long>()
+
   private val _indexed = MutableStateFlow<List<PhotoRecord>>(emptyList())
 
   /** Photos already in the index, newest first. Refreshes as the background job adds more. */
@@ -52,7 +54,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   init {
     observeDownload()
     viewModelScope.launch {
-      graph.progress.collectLatest { _indexed.value = withContext(Dispatchers.IO) { graph.index.newestFirst() } }
+      graph.progress.collectLatest {
+        val records = withContext(Dispatchers.IO) { graph.index.newestFirst() }
+        _indexed.value = records.filterNot { it.id in deletedIds }
+      }
     }
     // Cancel on every edit, not after the debounce: the previous query must not write into the new one.
     viewModelScope.launch {
@@ -69,6 +74,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun submitSearch() {
     _search.update { it.submit() }
+  }
+
+  internal fun onPhotosDeleted(ids: Set<Long>) {
+    deletedIds = deletedIds + ids
+    _indexed.update { photos -> photos.filterNot { it.id in ids } }
+    _search.update { current -> current.copy(results = current.results.filterNot { it.id in ids }) }
+    viewModelScope.launch(Dispatchers.IO) {
+      val index = graph.index
+      if (index.remove(ids) > 0) runCatching { index.save() }
+    }
   }
 
   fun startIndexing() {
@@ -115,7 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val results = withContext(Dispatchers.Default) {
         SearchEngine(index) { graph.embedder() }.search(request.text)
       }
-      _search.update { it.complete(request, results) }
+      _search.update { it.complete(request, results.filterNot { photo -> photo.id in deletedIds }) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {

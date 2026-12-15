@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group android:name="aperture" android:pivotX="144" android:pivotY="144">
+        <path
+            android:pathData="M91,123v-32h32 M165,91h32v32 M197,165v32h-32 M123,197h-32v-32"
+            android:strokeColor="#141414"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M144,121a23,23 0,1 1,0 46a23,23 0,1 1,0 -46"
+            android:strokeColor="#141414"
+            android:strokeWidth="6" />
+    </group>
+</vector>

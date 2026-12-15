@@ -75,7 +75,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.locallens.cleanup.CleanupScreen
-import com.example.locallens.cleanup.ReviewLedger
+import com.example.locallens.cleanup.decodeReviewLedger
+import com.example.locallens.cleanup.encode
 import com.example.locallens.data.PhotoRecord
 import com.example.locallens.data.uri
 import com.example.locallens.ui.BackgroundAccessPrompt
@@ -104,13 +105,11 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   val context = LocalContext.current
   var hasAccess by remember { mutableStateOf(hasPhotoAccess(context)) }
   var showCleanup by rememberSaveable { mutableStateOf(false) }
-  var ledger by remember { mutableStateOf(ReviewLedger()) }
   val focus = LocalFocusManager.current
   val keyboard = LocalSoftwareKeyboardController.current
   val panes = rememberSaveableStateHolder()
   fun refreshAccess() {
     hasAccess = hasPhotoAccess(context)
-    if (!hasAccess) ledger = ReviewLedger()
   }
   // Re-check on every return to the app: access can be revoked in Settings.
   LifecycleResumeEffect(Unit) {
@@ -120,6 +119,10 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
 
   // First run goes through onboarding. Anyone who already has access and the model skips it.
   val prefs = remember { context.getSharedPreferences("seeq", Context.MODE_PRIVATE) }
+  val ledgerPrefsKey = "cleanup-review"
+  var ledger by remember(prefs) {
+    mutableStateOf(decodeReviewLedger(prefs.getString(ledgerPrefsKey, null)))
+  }
   var onboarded by remember {
     mutableStateOf(prefs.getBoolean("onboarded", false) || (hasAccess && viewModel.model.value == ModelState.Ready))
   }
@@ -159,7 +162,14 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
           panes.SaveableStateProvider(showCleanup) {
             if (showCleanup) CleanupScreen(
               ledger = ledger,
-              onLedger = { transform -> ledger = transform(ledger) },
+              onLedger = { transform ->
+                val updated = transform(ledger)
+                if (updated !== ledger) {
+                  ledger = updated
+                  prefs.edit().putString(ledgerPrefsKey, updated.encode()).apply()
+                }
+              },
+              onPhotosDeleted = { viewModel.onPhotosDeleted(it) },
             ) else SearchContent(viewModel)
           }
         }
@@ -180,7 +190,7 @@ private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
         val selected = showCleanup == isCleanup
         val foreground = if (selected) Paper else Ink
         Row(
-          modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(PillShape)
+          modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(PillShape)
             .background(if (selected) Ink else Mist)
             .selectable(selected = selected, role = Role.Tab, onClick = {
               if (!selected) {

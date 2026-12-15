@@ -12,8 +12,8 @@ is idle:
   Search action starts immediately; normal typing retains its debounce.
 - **Receipt:** completed search and review receive a brief settling accent.
   No result or no photo access instead gets a plain next step, never a
-  completion cue. Review choices do not change the actual photos.
-- **Preview:** one bounded thumbnail loads locally when tapped. Android Back
+  completion cue. Swipe thresholds give haptic feedback. Cleared photos stay in the library until deletion is confirmed.
+- **Preview:** a full-screen image loads locally. Pinch to zoom, drag while zoomed, or double-tap to zoom or reset. Android Back
   or Close returns to the same grid. Opening the gallery is separate and
   grants one image URI only. Thumbnail loads never animate while scrolling.
 - **Accessibility:** zero system animator scale settles immediately;

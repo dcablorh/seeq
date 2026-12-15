@@ -23,6 +23,14 @@ class OnboardingStateTest {
     assertEquals(SetupAdvance.AskForPhotos, setupAdvance(SetupStage.Search, false, true))
   }
 
+  @Test fun choosingCleanupNeverRequiresSearchSetup() {
+    val cleanup = SetupDestination.Cleanup
+    assertEquals(SetupAdvance.Stay, setupAdvance(SetupStage.Welcome, true, false, cleanup))
+    assertEquals(SetupAdvance.Stay, setupAdvance(SetupStage.Photos, false, false, cleanup))
+    assertEquals(SetupAdvance.OpenCleanup, setupAdvance(SetupStage.Photos, true, false, cleanup))
+    assertEquals(SetupAdvance.OpenCleanup, setupAdvance(SetupStage.Search, true, false, cleanup))
+  }
+
   @Test fun cleanupMayOpenAfterPhotosWithoutAnyModel() {
     assertTrue(canOpenCleanup(SetupStage.Search, true))
     assertFalse(canOpenCleanup(SetupStage.Search, false))
