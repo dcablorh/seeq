@@ -25,12 +25,10 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
     val token = graph.ocr.session() ?: return@withContext Result.success()
     try {
       val accessible = graph.gallery.listImages()
-      val revisions = graph.ocr.revisions(token, accessible.mapTo(HashSet()) { it.id })
-      val pending = accessible.filter { revisions[it.id] != it.modifiedMs }
+      val pending = graph.ocr.pending(token, accessible)
       if (pending.isEmpty()) return@withContext Result.success()
       val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
       var processed = 0
-      var wrote = false
       val deadline = android.os.SystemClock.elapsedRealtime() + 120_000L
       try {
         for (photo in pending) {
@@ -38,24 +36,23 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
           if (graph.ocr.session() != token) return@withContext Result.success()
           if (processed >= MAX_BATCH || android.os.SystemClock.elapsedRealtime() >= deadline) break
           val bitmap = decode(photo)
-          if (bitmap != null) {
+          val recognized = if (bitmap != null) {
             try {
               // Wait for ML Kit to finish with its bitmap before recycling it, even on cancellation.
               val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-              ensureActive()
-              graph.ocr.add(token, photo, result.text)
-              wrote = true
+              result.text
             } catch (canceled: CancellationException) {
               throw canceled
             } catch (_: java.util.concurrent.ExecutionException) {
-              // Per-photo failure is left unindexed, never recorded as "no text".
+              null
             } finally { bitmap.recycle() }
-          }
+          } else null
+          ensureActive()
+          graph.ocr.record(token, photo, recognized) { graph.gallery.isCurrent(photo) }
           processed++
         }
       } finally { recognizer.close() }
-      // Continue only after making progress; a consistently unreadable batch won't retry forever.
-      if (processed < pending.size && wrote) Result.retry() else Result.success()
+      if (processed < pending.size) Result.retry() else Result.success()
     } catch (canceled: CancellationException) {
       throw canceled
     } catch (_: Exception) {

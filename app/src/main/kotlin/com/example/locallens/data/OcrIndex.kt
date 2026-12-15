@@ -36,44 +36,54 @@ class OcrIndex(context: Context) {
   private fun db(): SQLiteDatabase = open ?: SQLiteDatabase.openOrCreateDatabase(file, null).also {
     it.execSQL("CREATE TABLE IF NOT EXISTS photo_revision(media_id INTEGER PRIMARY KEY, changed_ms INTEGER NOT NULL)")
     it.execSQL("""CREATE VIRTUAL TABLE IF NOT EXISTS photo_words USING fts4(words, tokenize=unicode61 "remove_diacritics=0")""")
+    it.execSQL("CREATE TABLE IF NOT EXISTS photo_failure(media_id INTEGER PRIMARY KEY, changed_ms INTEGER NOT NULL)")
     open = it
   }
 
-  @Synchronized fun revisions(token: Long, visible: Set<Long>): Map<Long, Long> {
-    if (!enabled || generation != token) return emptyMap()
+  @Synchronized fun pending(token: Long, visible: List<PhotoRecord>): List<PhotoRecord> {
+    if (session() != token) return emptyList()
     val database = db()
-    val keep = HashMap<Long, Long>()
-    val dropped = ArrayList<Long>()
-    database.rawQuery("SELECT media_id, changed_ms FROM photo_revision", null).use { cursor ->
-      while (cursor.moveToNext()) {
-        val id = cursor.getLong(0)
-        if (id in visible) keep[id] = cursor.getLong(1) else dropped.add(id)
-      }
+    val completed = HashMap<Long, Long>()
+    database.rawQuery(
+      "SELECT media_id, changed_ms FROM photo_revision UNION ALL SELECT media_id, changed_ms FROM photo_failure",
+      null,
+    ).use { cursor ->
+      while (cursor.moveToNext()) completed[cursor.getLong(0)] = cursor.getLong(1)
     }
+    val plan = planOcrScan(visible, completed)
+    val dropped = plan.obsolete
     if (dropped.isNotEmpty()) {
       database.beginTransaction()
       try {
         for (id in dropped) {
           val arg = arrayOf(id.toString())
+          database.delete("photo_failure", "media_id=?", arg)
           database.delete("photo_revision", "media_id=?", arg)
           database.delete("photo_words", "docid=?", arg)
         }
         database.setTransactionSuccessful()
       } finally { database.endTransaction() }
     }
-    return keep
+    return plan.pending
   }
 
-  @Synchronized fun add(token: Long, photo: PhotoRecord, recognized: String) {
+  @Synchronized fun record(token: Long, photo: PhotoRecord, recognized: String?, current: () -> Boolean) {
     if (!enabled || generation != token) return
     val database = db()
     // Include a blank revision for a successfully-read image with no text, so it isn't reprocessed each run.
-    val words = OcrWords.normalize(recognized, 4096)
+    val words = recognized?.let { OcrWords.normalize(it, 4096) }
     database.beginTransaction()
     try {
       val id = photo.id
-      database.delete("photo_words", "docid=?", arrayOf(id.toString()))
-      if (words.isNotBlank()) {
+      val arg = arrayOf(id.toString())
+      database.delete("photo_words", "docid=?", arg)
+      database.delete("photo_revision", "media_id=?", arg)
+      database.delete("photo_failure", "media_id=?", arg)
+      if (!current()) {
+        database.setTransactionSuccessful()
+        return
+      }
+      if (!words.isNullOrBlank()) {
         val content = ContentValues().apply { put("docid", id); put("words", words) }
         database.insertOrThrow("photo_words", null, content)
       }
@@ -81,7 +91,8 @@ class OcrIndex(context: Context) {
         put("media_id", id)
         put("changed_ms", photo.modifiedMs)
       }
-      check(database.insertWithOnConflict("photo_revision", null, revision, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+      val table = if (recognized == null) "photo_failure" else "photo_revision"
+      database.insertOrThrow(table, null, revision)
       database.setTransactionSuccessful()
     } finally { database.endTransaction() }
   }

@@ -11,6 +11,16 @@ val PhotoRecord.uri: Uri
 /** Reads the device gallery through MediaStore. */
 class MediaStoreSource(private val resolver: ContentResolver) {
 
+  /** Recheck access and revision after OCR, immediately before writing its result. */
+  fun isCurrent(photo: PhotoRecord): Boolean = try {
+    val column = MediaStore.Images.Media.DATE_MODIFIED
+    resolver.query(photo.uri, arrayOf(column), null, null, null)?.use { cursor ->
+      cursor.moveToFirst() && cursor.getLong(0) * 1000L == photo.modifiedMs
+    } == true
+  } catch (_: SecurityException) {
+    false
+  }
+
   /** Lists every image the app can currently see, newest first. Empty if photo access is missing. */
   fun listImages(): List<PhotoRecord> {
     val projection = arrayOf(

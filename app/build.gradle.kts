@@ -8,6 +8,7 @@ android {
   namespace = "com.example.locallens"
   compileSdk = 36
   defaultConfig {
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     applicationId = "com.example.locallens"
     minSdk = 29
     targetSdk = 36
