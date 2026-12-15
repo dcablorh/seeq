@@ -40,6 +40,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +115,7 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   // Re-check on every return to the app: access can be revoked in Settings.
   LifecycleResumeEffect(Unit) {
     refreshAccess()
+    viewModel.refreshSearchScope()
     onPauseOrDispose {}
   }
 
@@ -234,18 +236,19 @@ private fun TopBar() {
 @Composable
 private fun SearchContent(viewModel: MainViewModel) {
   val model by viewModel.model.collectAsStateWithLifecycle()
-  when (val state = model) {
-    ModelState.Ready -> {
-      LaunchedEffect(Unit) { viewModel.startIndexing() }
-      ReadyContent(viewModel)
-    }
-    else -> ModelSetupScreen(viewModel, state)
+  val textSearch by viewModel.textSearch.collectAsStateWithLifecycle()
+  if (model == ModelState.Ready || textSearch.enabled) {
+    LaunchedEffect(model) { viewModel.startIndexing() }
+    ReadyContent(viewModel, model)
+  } else {
+    ModelSetupScreen(viewModel, model, onOpenText = viewModel::toggleTextSearch)
   }
 }
 
 @Composable
-private fun ReadyContent(viewModel: MainViewModel) {
+private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
   val search by viewModel.search.collectAsStateWithLifecycle()
+  val textSearch by viewModel.textSearch.collectAsStateWithLifecycle()
   val progress by viewModel.indexProgress.collectAsStateWithLifecycle()
   val indexed by viewModel.indexed.collectAsStateWithLifecycle()
   val keyboard = LocalSoftwareKeyboardController.current
@@ -270,13 +273,30 @@ private fun ReadyContent(viewModel: MainViewModel) {
     PillSearchBar(
       value = search.query,
       onValueChange = viewModel::onQueryChange,
-      placeholder = "Search your photos",
+      placeholder = if (model == ModelState.Ready) "Search your photos" else "Find text in photos",
       onSearch = submit,
       focusRequester = searchFocus,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     )
     // Out of the way while searching, so the results get the room.
-    if (search.query.isBlank()) BackgroundAccessPrompt(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+    if (search.query.isBlank()) {
+      BackgroundAccessPrompt(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+      Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+        Text(if (textSearch.enabled) "Text in photos is on. Try text: invoice 104 after indexing."
+          else "Optional: search words in screenshots and receipts. Recognized Latin-script text stays on this phone.",
+          color = Ink, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = viewModel::toggleTextSearch, enabled = !textSearch.changing) {
+          Text(if (textSearch.enabled) "Turn off and clear text index" else "Turn on Text in photos")
+        }
+        if (model == ModelState.Missing || model is ModelState.Failed) {
+          TextButton(onClick = viewModel::downloadModel) { Text("Set up visual search") }
+        }
+        if (model is ModelState.Downloading) {
+          Text("Visual search is downloading. Text search is still available.", color = Ink)
+        }
+        textSearch.notice?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
+      }
+    }
     if (progress.running && progress.total > 0) {
       Column(Modifier.padding(horizontal = 24.dp)) {
         EyebrowText("Indexing photos ${progress.done} of ${progress.total}")

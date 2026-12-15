@@ -1,0 +1,106 @@
+package com.example.locallens.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.example.locallens.search.OcrWords
+import java.io.File
+
+/** App-private, opt-in Latin OCR. Text is indexed locally and excluded from backup. */
+class OcrIndex(context: Context) {
+  private val prefs = context.getSharedPreferences("seeq_text_search", Context.MODE_PRIVATE)
+  private val file = File(context.noBackupFilesDir, "photo-text-v1.db")
+  private var open: SQLiteDatabase? = null
+  private var enabled = prefs.getBoolean("enabled", false)
+  private var generation = 0L
+
+  @Synchronized fun enabled(): Boolean = enabled
+
+  @Synchronized fun setEnabled(value: Boolean) {
+    if (value && !prefs.edit().putBoolean("enabled", true).commit()) {
+      error("Could not enable local text search")
+    }
+    enabled = value
+    generation++
+    if (!value) {
+      val saved = prefs.edit().putBoolean("enabled", false).commit()
+      open?.close()
+      open = null
+      val cleared = !file.exists() || SQLiteDatabase.deleteDatabase(file)
+      check(saved && cleared) { "Could not fully clear the text index; try turning it off again" }
+    }
+  }
+
+  @Synchronized fun session(): Long? = generation.takeIf { enabled }
+
+  private fun db(): SQLiteDatabase = open ?: SQLiteDatabase.openOrCreateDatabase(file, null).also {
+    it.execSQL("CREATE TABLE IF NOT EXISTS photo_revision(media_id INTEGER PRIMARY KEY, changed_ms INTEGER NOT NULL)")
+    it.execSQL("""CREATE VIRTUAL TABLE IF NOT EXISTS photo_words USING fts4(words, tokenize=unicode61 "remove_diacritics=0")""")
+    open = it
+  }
+
+  @Synchronized fun revisions(token: Long, visible: Set<Long>): Map<Long, Long> {
+    if (!enabled || generation != token) return emptyMap()
+    val database = db()
+    val keep = HashMap<Long, Long>()
+    val dropped = ArrayList<Long>()
+    database.rawQuery("SELECT media_id, changed_ms FROM photo_revision", null).use { cursor ->
+      while (cursor.moveToNext()) {
+        val id = cursor.getLong(0)
+        if (id in visible) keep[id] = cursor.getLong(1) else dropped.add(id)
+      }
+    }
+    if (dropped.isNotEmpty()) {
+      database.beginTransaction()
+      try {
+        for (id in dropped) {
+          val arg = arrayOf(id.toString())
+          database.delete("photo_revision", "media_id=?", arg)
+          database.delete("photo_words", "docid=?", arg)
+        }
+        database.setTransactionSuccessful()
+      } finally { database.endTransaction() }
+    }
+    return keep
+  }
+
+  @Synchronized fun add(token: Long, photo: PhotoRecord, recognized: String) {
+    if (!enabled || generation != token) return
+    val database = db()
+    // Include a blank revision for a successfully-read image with no text, so it isn't reprocessed each run.
+    val words = OcrWords.normalize(recognized, 4096)
+    database.beginTransaction()
+    try {
+      val id = photo.id
+      database.delete("photo_words", "docid=?", arrayOf(id.toString()))
+      if (words.isNotBlank()) {
+        val content = ContentValues().apply { put("docid", id); put("words", words) }
+        database.insertOrThrow("photo_words", null, content)
+      }
+      val revision = ContentValues().apply {
+        put("media_id", id)
+        put("changed_ms", photo.modifiedMs)
+      }
+      check(database.insertWithOnConflict("photo_revision", null, revision, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+      database.setTransactionSuccessful()
+    } finally { database.endTransaction() }
+  }
+
+  /** A current MediaStore snapshot is mandatory; revoked or modified media are never returned. */
+  @Synchronized fun search(phrase: String, visible: Map<Long, PhotoRecord>, limit: Int): List<PhotoRecord> {
+    if (!enabled || phrase.isBlank() || visible.isEmpty() || limit <= 0) return emptyList()
+    val out = ArrayList<PhotoRecord>()
+    db().rawQuery(
+      "SELECT photo_words.docid, photo_words.words, photo_revision.changed_ms FROM photo_words " +
+        "JOIN photo_revision ON photo_words.docid=photo_revision.media_id WHERE photo_words MATCH ?",
+      arrayOf("\"$phrase\""),
+    ).use { cursor ->
+      while (cursor.moveToNext()) {
+        val item = visible[cursor.getLong(0)] ?: continue
+        if (item.modifiedMs != cursor.getLong(2) || !OcrWords.containsPhrase(cursor.getString(1), phrase)) continue
+        out.add(item)
+      }
+    }
+    return out.sortedWith(compareByDescending<PhotoRecord> { it.takenMs }.thenByDescending { it.id }).take(limit)
+  }
+}

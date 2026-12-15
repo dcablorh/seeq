@@ -87,6 +87,9 @@ dependencies {
   // Background indexing
   implementation(libs.androidx.work.runtime.ktx)
 
+  // Bundled on-device Latin OCR, independent of the downloadable CLIP model.
+  implementation("com.google.mlkit:text-recognition:16.0.1")
+
   // On-device CLIP (text + image embeddings) run through ONNX Runtime
   implementation(libs.onnxruntime.android)
   // The JVM has no org.json (Android ships it); the tokenizer test loads the real vocabulary file.

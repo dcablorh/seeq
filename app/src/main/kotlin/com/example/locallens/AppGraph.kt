@@ -3,6 +3,7 @@ package com.example.locallens
 import android.app.Application
 import android.content.Context
 import com.example.locallens.data.MediaStoreSource
+import com.example.locallens.data.OcrIndex
 import com.example.locallens.data.VectorIndex
 import com.example.locallens.index.IndexScheduler
 import com.example.locallens.ml.ClipTokenizer
@@ -22,6 +23,7 @@ class LocalLensApp : Application() {
   override fun onCreate() {
     super.onCreate()
     IndexScheduler.schedulePeriodic(this)
+    if (graph.ocr.enabled()) IndexScheduler.scheduleTextPeriodic(this)
   }
 }
 
@@ -32,6 +34,7 @@ val Context.graph: AppGraph
 class AppGraph(private val context: Context) {
   val models = ModelManager(File(context.filesDir, "models"))
   val gallery = MediaStoreSource(context.contentResolver)
+  val ocr: OcrIndex by lazy { OcrIndex(context) }
 
   /** Named for the model, because vectors from different models cannot be compared with each other. */
   val index: VectorIndex by lazy {

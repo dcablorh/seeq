@@ -79,6 +79,7 @@ fun OnboardingFlow(
           state = model,
           onBack = goBack,
           onOpenCleanup = if (canOpenCleanup(stage, hasAccess)) ({ onFinished(true) }) else null,
+          onOpenText = if (hasAccess) ({ viewModel.toggleTextSearch(); onFinished(false) }) else null,
         )
       }
     }

@@ -33,6 +33,8 @@ sealed interface ModelState {
   data object Ready : ModelState
 }
 
+data class TextSearchControl(val enabled: Boolean, val changing: Boolean = false, val notice: String? = null)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val graph = application.graph
 
@@ -41,6 +43,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private val _search = MutableStateFlow(SearchState())
   val search: StateFlow<SearchState> = _search
+  private val _textSearch = MutableStateFlow(TextSearchControl(graph.ocr.enabled()))
+  val textSearch: StateFlow<TextSearchControl> = _textSearch
 
   val indexProgress: StateFlow<IndexProgress> = graph.progress
 
@@ -72,8 +76,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     _search.update { it.edit(value) }
   }
 
+  fun refreshSearchScope() {
+    if (_search.value.query.isNotBlank()) _search.update { it.restart() }
+  }
+
   fun submitSearch() {
     _search.update { it.submit() }
+  }
+
+  fun toggleTextSearch() {
+    val current = _textSearch.value
+    if (current.changing) return
+    _textSearch.value = current.copy(changing = true, notice = null)
+    _search.update { it.restart() }
+    viewModelScope.launch {
+      val app = getApplication<Application>()
+      val desired = !current.enabled
+      try {
+        withContext(Dispatchers.IO) { graph.ocr.setEnabled(desired) }
+        if (desired) {
+          IndexScheduler.scanText(app)
+          IndexScheduler.scheduleTextPeriodic(app)
+        } else IndexScheduler.stopText(app)
+        _textSearch.value = TextSearchControl(desired)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        val active = graph.ocr.enabled()
+        if (!active) IndexScheduler.stopText(app)
+        _textSearch.value = TextSearchControl(active, notice = "Could not update the text index. Please try again.")
+      } finally {
+        _search.update { it.restart() }
+      }
+    }
   }
 
   internal fun onPhotosDeleted(ids: Set<Long>) {
@@ -89,6 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun startIndexing() {
     // A running job keeps going; only start (or restart a stalled one) when nothing is indexing in this process.
     if (_model.value == ModelState.Ready && !graph.progress.value.running) IndexScheduler.runNow(getApplication())
+    if (graph.ocr.enabled()) IndexScheduler.scanText(getApplication())
   }
 
   fun downloadModel() {
@@ -121,14 +157,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   private suspend fun runSearch(request: SearchRequest) {
-    if (request.text.isBlank() || _model.value != ModelState.Ready) {
+    if (request.text.isBlank()) {
       _search.update { it.complete(request) }
       return
     }
     try {
       val index = withContext(Dispatchers.IO) { graph.index }
+      val accessible = withContext(Dispatchers.IO) { graph.gallery.listImages().associateBy { it.id } }
       val results = withContext(Dispatchers.Default) {
-        SearchEngine(index) { graph.embedder() }.search(request.text)
+        SearchEngine(index, graph.ocr) { graph.embedder() }.search(
+          request.text, accessible = accessible, visualReady = _model.value == ModelState.Ready,
+        )
       }
       _search.update { it.complete(request, results.filterNot { photo -> photo.id in deletedIds }) }
     } catch (e: CancellationException) {

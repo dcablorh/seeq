@@ -18,6 +18,9 @@ data class SearchState(
     if (query == this.query) this
     else SearchState(query = query, searching = query.isNotBlank(), revision = revision + 1)
 
+  internal fun restart(): SearchState =
+    SearchState(query = query, searching = query.isNotBlank(), revision = revision + 1, immediate = true)
+
   internal fun submit(): SearchState =
     if (query.isBlank() || (searching && immediate)) this
     else SearchState(query = query, searching = true, revision = revision + 1, immediate = true)

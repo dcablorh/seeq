@@ -32,8 +32,9 @@ class MediaStoreSource(private val resolver: ContentResolver) {
         val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
         while (cursor.moveToNext()) {
           val taken = cursor.getLong(takenCol)
-          val takenMs = if (taken > 0) taken else cursor.getLong(modifiedCol) * 1000
-          out.add(PhotoRecord(cursor.getLong(idCol), takenMs))
+          val modified = cursor.getLong(modifiedCol) * 1000
+          val takenMs = if (taken > 0) taken else modified
+          out.add(PhotoRecord(cursor.getLong(idCol), takenMs, modified))
         }
       }
     } catch (e: SecurityException) {

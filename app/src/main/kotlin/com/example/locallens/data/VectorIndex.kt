@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.PriorityQueue
 
-class PhotoRecord(val id: Long, val takenMs: Long)
+class PhotoRecord(val id: Long, val takenMs: Long, val modifiedMs: Long = 0L)
 
 class ScoredPhoto(val record: PhotoRecord, val score: Float)
 

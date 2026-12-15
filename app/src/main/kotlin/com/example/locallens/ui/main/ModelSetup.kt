@@ -22,9 +22,10 @@ fun ModelSetupScreen(
   state: ModelState,
   onBack: (() -> Unit)? = null,
   onOpenCleanup: (() -> Unit)? = null,
+  onOpenText: (() -> Unit)? = null,
 ) {
   PaperArrival(state::class, 6.dp, Modifier.fillMaxSize()) {
-    ModelSetup(state, onBack, viewModel::downloadModel, onOpenCleanup)
+    ModelSetup(state, onBack, viewModel::downloadModel, onOpenCleanup, onOpenText)
   }
 }
 
@@ -34,6 +35,7 @@ private fun ModelSetup(
   onBack: (() -> Unit)?,
   onDownload: () -> Unit,
   onOpenCleanup: (() -> Unit)?,
+  onOpenText: (() -> Unit)?,
 ) {
   val body = MaterialTheme.typography.bodyLarge
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
@@ -52,6 +54,9 @@ private fun ModelSetup(
         is ModelState.Failed -> InkButton("Try again", onClick = onDownload, modifier = Modifier.fillMaxWidth())
         ModelState.Missing -> InkButton("Set up Search", onClick = onDownload, modifier = Modifier.fillMaxWidth())
         is ModelState.Downloading, ModelState.Ready -> Unit
+      }
+      if (onOpenText != null && state != ModelState.Ready) {
+        QuietButton("Turn on Text in photos", onClick = onOpenText, modifier = Modifier.fillMaxWidth())
       }
       if (onOpenCleanup != null && state != ModelState.Ready) {
         QuietButton("Open Clean up", onClick = onOpenCleanup, modifier = Modifier.fillMaxWidth())
@@ -78,6 +83,7 @@ private fun ModelSetup(
       ModelState.Ready -> Text("Opening your photo library.", style = body, modifier = status)
       ModelState.Missing -> {
         Text("A one-time download of about 155 MB lets you find photos by description, even offline.", style = body, color = Ink)
+        if (onOpenText != null) Text("Or index Latin-script text locally without downloading the visual model. You can clear the text index anytime.", style = body, color = Ink)
         SearchPreparation(fraction = null, active = false)
         Text("Use Wi-Fi if available.", style = body, color = Ink.copy(alpha = .72f))
       }
