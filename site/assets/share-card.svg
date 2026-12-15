@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<title>Seeq — Find the photo you remember</title>
+<rect width="1200" height="630" fill="#f6f5f4"/>
+<rect x="636" y="63" width="500" height="504" rx="12" fill="#f3e8dc" stroke="#ddd2c6"/>
+<svg x="657" y="121" width="458" height="386" viewBox="0 0 420 330">
+
+          <path d="M25 49q12-11 27-3M23 58q22-8 32 1M344 257q27-3 39-19" fill="none" stroke="#242321" stroke-width="2.1" stroke-linecap="round"/>
+          <g class="sketch-left" transform="rotate(-10 116 140)"><rect x="45" y="72" width="144" height="152" rx="12" fill="#fff" stroke="#242321" stroke-width="2"/><rect x="56" y="83" width="122" height="102" rx="6" fill="#f6d5b8"/><circle cx="145" cy="108" r="13" fill="#fff5e7"/><path d="M56 160l28-36 31 19 21-25 42 42v25H56z" fill="#bb8069"/><path d="M75 202h51" stroke="#242321" stroke-width="2" stroke-linecap="round"/></g>
+          <g class="sketch-center" transform="rotate(8 249 169)"><rect x="153" y="80" width="192" height="179" rx="12" fill="#fff" stroke="#242321" stroke-width="2"/><rect x="166" y="93" width="165" height="122" rx="6" fill="#b8d5eb"/><path d="M166 175q45-31 89-6 29 16 76-8v54H166z" fill="#7e9eae"/><path d="M196 157q37-50 75 0z" fill="#fff" stroke="#242321" stroke-width="2" stroke-linejoin="round"/><path d="M234 157v26q0 9 7 9" fill="none" stroke="#242321" stroke-width="2" stroke-linecap="round"/><path d="M183 229h62" stroke="#242321" stroke-width="2" stroke-linecap="round"/></g>
+          <path d="M356 94l7-15 6 15 16 7-16 6-6 16-7-16-15-6z" fill="#ffb110" stroke="#242321" stroke-width="2" stroke-linejoin="round"/>
+          <g class="sketch-loupe"><circle cx="286" cy="187" r="43" fill="#e6f3fe" fill-opacity=".62" stroke="#242321" stroke-width="4"/><path d="m319 216 35 36" stroke="#242321" stroke-width="11" stroke-linecap="round"/><path d="M266 185q11-15 25-10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>
+          <path d="M109 254q7 12 26 13m-26-13 2 10m-2-10 9 1" fill="none" stroke="#242321" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        
+</svg>
+<rect x="64" y="69" width="46" height="46" rx="10" fill="#e6f3fe"/>
+<circle cx="85" cy="89" r="8" fill="#fff" stroke="#111" stroke-width="2.6"/>
+<path d="m91 95 8 8" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>
+<path d="m101 75 1.2 3.8 3.8 1.2-3.8 1.2-1.2 3.8-1.2-3.8-3.8-1.2 3.8-1.2z" fill="#0068c7"/>
+<text x="122" y="104" fill="#111" font-family="Arial,sans-serif" font-size="38" font-weight="700" letter-spacing="-2">seeq</text>
+<text x="64" y="200" fill="#615d59" font-family="Arial,sans-serif" font-size="15" letter-spacing="2.4" font-weight="700">ANDROID PHOTO SEARCH + CLEANUP</text>
+<rect x="171" y="327" width="393" height="83" rx="11" fill="#f6d5b8"/>
+<g fill="#111" font-family="Arial,sans-serif" font-size="70" font-weight="700" letter-spacing="-4">
+<text x="62" y="306">Find the photo</text>
+<text x="62" y="391">you remember.</text>
+</g>
+<text x="65" y="472" fill="#615d59" font-family="Arial,sans-serif" font-size="25">Search by what you remember.</text>
+<text x="65" y="509" fill="#615d59" font-family="Arial,sans-serif" font-size="25">Keep your camera roll on your phone.</text>
+</svg>

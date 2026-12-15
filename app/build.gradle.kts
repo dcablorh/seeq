@@ -22,10 +22,13 @@ android {
 
   buildTypes {
     debug {
-      // A test install must never replace or require uninstalling the public app.
+      // Test installs never replace the released app.
       if (providers.gradleProperty("seeqOfflineReview").orNull == "true") {
         applicationIdSuffix = ".offlinereview"
         versionNameSuffix = "-offline-review"
+      } else if (providers.gradleProperty("seeqNotebookReview").orNull == "true") {
+        applicationIdSuffix = ".notebookreview"
+        versionNameSuffix = "-notebook-review"
       }
     }
     release {
@@ -103,3 +106,4 @@ dependencies {
   // The JVM has no org.json (Android ships it); the tokenizer test loads the real vocabulary file.
   testImplementation(libs.org.json)
 }
+

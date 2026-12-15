@@ -70,6 +70,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.locallens.ui.hasSelectedPhotoAccess
 import com.example.locallens.ui.theme.ButtonShape
+import com.example.locallens.ui.theme.Graphite
+import com.example.locallens.ui.theme.PeachNote
+import com.example.locallens.ui.theme.SkyTint
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.EyebrowText
 import com.example.locallens.ui.theme.FinderMark
@@ -227,7 +230,7 @@ internal fun CleanupScreen(
                   lastMessage?.takeIf { !reviewing || binOpen }?.let { message ->
                     PaperArrival(message, 5.dp, Modifier.fillMaxWidth()) {
                       Text(message, color = Ink, style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.background(Mist, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
+                        modifier = Modifier.background(SkyTint, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                   }
                 }
@@ -364,7 +367,7 @@ internal fun CleanupScreen(
                           style = MaterialTheme.typography.titleLarge,
                           color = Ink,
                         )
-                        Text("Keep photos you want. Clear the rest into the Recycle Bin.", color = Ink)
+                        Text("Keep what matters. Move the rest to the Recycle Bin, where you can still restore it.", color = Graphite)
                         if (remaining.isNotEmpty()) {
                           InkButton("Start review", modifier = Modifier.fillMaxWidth(), onClick = {
                             lastMessage = null
@@ -536,7 +539,7 @@ private fun ReviewDeck(
                   style = Label,
                   color = Ink,
                   modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
-                    .padding(12.dp).background(if (willKeep) Paper else Mist, ButtonShape).padding(10.dp),
+                    .padding(12.dp).background(if (willKeep) SkyTint else PeachNote, ButtonShape).padding(10.dp),
                 )
               }
             }

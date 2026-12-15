@@ -1,7 +1,7 @@
 name: Verify offline search
 on:
   push:
-    branches: [review/offline-hybrid-search]
+    branches: [review/offline-hybrid-search, review/combined-notebook-search]
 permissions:
   contents: read
 concurrency:

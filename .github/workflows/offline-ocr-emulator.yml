@@ -1,7 +1,7 @@
 name: Offline OCR emulator review
 on:
   push:
-    branches: [review/offline-hybrid-search]
+    branches: [review/offline-hybrid-search, review/combined-notebook-search]
     paths:
       - '.github/workflows/offline-ocr-emulator.yml'
       - 'app/src/androidTest/**'

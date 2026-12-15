@@ -32,7 +32,7 @@ internal fun SetupPage(
   actions: @Composable ColumnScope.() -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Box(modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.TopCenter) {
+  Box(modifier.fillMaxSize().background(Canvas), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 540.dp).fillMaxSize()) {
       if (onBack != null) {
         Row(
@@ -49,7 +49,7 @@ internal fun SetupPage(
           .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
       ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Ink.copy(alpha = .7f))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Graphite)
         Text(
           headline,
           style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-.8).sp),
