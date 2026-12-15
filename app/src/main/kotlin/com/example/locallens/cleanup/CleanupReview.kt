@@ -12,6 +12,8 @@ internal data class CleanupPhoto(
   val relativePath: String?,
   val sizeBytes: Long,
   val takenMs: Long,
+  val modifiedSeconds: Long = 0L,
+  val generationAdded: Long = 0L,
 ) {
   val estimatedBytes: Long get() = sizeBytes.coerceAtLeast(0)
 }
@@ -21,39 +23,47 @@ internal enum class CleanupGroup(val label: String) {
   LargePhotos("Large photos"),
 }
 
-internal enum class ReviewChoice { Keep, Queue, Skip }
+internal enum class ReviewChoice { Keep, Clear }
 
-internal data class ReviewMark(val key: CleanupPhotoKey, val choice: ReviewChoice)
+internal data class ReviewMark(val key: CleanupPhotoKey, val choice: ReviewChoice, val snapshot: CleanupPhoto? = null)
 
-/** A temporary review-only ledger. It cannot call MediaStore or alter media. */
+/** Records review choices separately from any deletion request. */
 internal data class ReviewLedger(val marks: List<ReviewMark> = emptyList()) {
   private val decided: Set<CleanupPhotoKey> = marks.mapTo(HashSet(), ReviewMark::key)
 
   fun remaining(group: List<CleanupPhoto>): List<CleanupPhoto> = group.filter { it.key !in decided }
 
-  fun decide(key: CleanupPhotoKey, choice: ReviewChoice): ReviewLedger =
-    if (key in decided) this else copy(marks = marks + ReviewMark(key, choice))
+  fun decide(key: CleanupPhotoKey, choice: ReviewChoice, snapshot: CleanupPhoto? = null): ReviewLedger =
+    if (key in decided) this else copy(marks = marks + ReviewMark(key, choice, snapshot))
 
   /** A second click from an outgoing card can never act on the newly exposed card. */
   fun decideTop(group: List<CleanupPhoto>, key: CleanupPhotoKey, choice: ReviewChoice): ReviewLedger =
-    if (group.firstOrNull { it.key !in decided }?.key == key) decide(key, choice) else this
+    group.firstOrNull { it.key !in decided }
+      ?.takeIf { it.key == key }
+      ?.let { decide(key, choice, it) } ?: this
 
-  fun removeQueued(key: CleanupPhotoKey): ReviewLedger =
-    if (marks.none { it.key == key && it.choice == ReviewChoice.Queue }) this
-    else copy(marks = marks.filterNot { it.key == key && it.choice == ReviewChoice.Queue })
+  fun restore(key: CleanupPhotoKey): ReviewLedger =
+    if (marks.none { it.key == key && it.choice == ReviewChoice.Clear }) this
+    else copy(marks = marks.filterNot { it.key == key && it.choice == ReviewChoice.Clear })
+
+  fun removeDeleted(keys: Set<CleanupPhotoKey>): ReviewLedger =
+    copy(marks = marks.filterNot { it.key in keys })
 
   fun undo(): ReviewLedger = if (marks.isEmpty()) this else copy(marks = marks.dropLast(1))
 
   fun retainVisible(photos: List<CleanupPhoto>): ReviewLedger {
-    val available = photos.mapTo(HashSet(), CleanupPhoto::key)
-    if (marks.all { it.key in available }) return this
-    return copy(marks = marks.filter { it.key in available })
+    val available = photos.associateBy(CleanupPhoto::key)
+    val remaining = marks.filter { mark ->
+      val current = available[mark.key]
+      current != null && (mark.snapshot == null || mark.snapshot == current)
+    }
+    return if (remaining.size == marks.size) this else copy(marks = remaining)
   }
 
-  fun queued(photos: List<CleanupPhoto>): List<CleanupPhoto> {
+  fun binPhotos(photos: List<CleanupPhoto>): List<CleanupPhoto> {
     val byKey = photos.associateBy(CleanupPhoto::key)
     return marks.asReversed().mapNotNull { mark ->
-      if (mark.choice == ReviewChoice.Queue) byKey[mark.key] else null
+      if (mark.choice == ReviewChoice.Clear) byKey[mark.key]?.takeIf { mark.snapshot == null || mark.snapshot == it } else null
     }
   }
 }
@@ -90,7 +100,7 @@ internal fun swipeDecision(offset: Float, width: Float): ReviewChoice? {
   val threshold = width * 0.27f
   return when {
     offset >= threshold -> ReviewChoice.Keep
-    offset <= -threshold -> ReviewChoice.Queue
+    offset <= -threshold -> ReviewChoice.Clear
     else -> null
   }
 }

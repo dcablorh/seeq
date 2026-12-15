@@ -1,6 +1,7 @@
 package com.example.locallens.cleanup
 
 import android.os.CancellationSignal
+import android.os.Build
 import android.text.format.Formatter
 import android.view.HapticFeedbackConstants
 import android.util.Size
@@ -31,8 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,7 +62,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -75,6 +76,7 @@ import com.example.locallens.ui.theme.FinderMark
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
+import com.example.locallens.ui.theme.QuietButton
 import com.example.locallens.ui.theme.Label
 import com.example.locallens.ui.theme.Mist
 import com.example.locallens.ui.theme.MotionCue
@@ -94,7 +96,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-private val PaperMotionQueuePlacement = spring<IntOffset>(
+private val BinRowPlacement = spring<IntOffset>(
   dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium,
 )
 
@@ -125,13 +127,14 @@ private suspend fun readCleanupPhotos(source: CleanupMediaSource): List<CleanupP
 internal fun CleanupScreen(
   ledger: ReviewLedger,
   onLedger: ((ReviewLedger) -> ReviewLedger) -> Unit,
+  onPhotosDeleted: (Set<Long>) -> Unit,
 ) {
   val context = LocalContext.current
   val view = LocalView.current
   val source = remember(context) { CleanupMediaSource(context.contentResolver) }
   var reload by remember { mutableIntStateOf(0) }
   var reviewing by rememberSaveable { mutableStateOf(false) }
-  var queueOpen by rememberSaveable { mutableStateOf(false) }
+  var binOpen by rememberSaveable { mutableStateOf(false) }
   var lastMessage by remember { mutableStateOf<String?>(null) }
   var settlingCard by remember { mutableStateOf<CleanupPhotoKey?>(null) }
   var selectedOnly by remember(context) { mutableStateOf(hasSelectedPhotoAccess(context)) }
@@ -149,7 +152,7 @@ internal fun CleanupScreen(
   fun back() {
     settlingCard = null
     lastMessage = null
-    if (queueOpen) queueOpen = false else reviewing = false
+    if (binOpen) binOpen = false else reviewing = false
   }
 
   // The state is keyed by the query generation so stale rows disappear as soon as access is rechecked.
@@ -167,186 +170,227 @@ internal fun CleanupScreen(
     }
     state
   }
-  BackHandler(enabled = reviewing || queueOpen, onBack = ::back)
-  val page = if (queueOpen) "queue" else if (reviewing) "review" else "desk"
+  BackHandler(enabled = reviewing || binOpen, onBack = ::back)
+  val page = if (binOpen) "bin" else if (reviewing) "review" else "desk"
   val photosFromQuery = (loaded as? CleanupLoad.Available)?.photos
   val reviewPhotos = remember(photosFromQuery) { cleanupReviewPhotos(photosFromQuery.orEmpty()) }
+  val binPhotos = remember(ledger, photosFromQuery) { ledger.binPhotos(photosFromQuery.orEmpty()) }
+  val batch = if (binOpen && Build.VERSION.SDK_INT >= 30) binPhotos.take(DeleteBatchLimit) else emptyList()
+  val requestDeletion = rememberBinDeletion(
+    source = source,
+    onDeleted = { deleted ->
+      onLedger { it.removeDeleted(deleted) }
+      onPhotosDeleted(deleted.mapTo(HashSet()) { it.id })
+      lastMessage = if (deleted.size == 1) "Photo deleted." else "${deleted.size} photos deleted."
+      reload += 1
+    },
+    onFailure = { message -> lastMessage = message; reload += 1 },
+  )
   fun describeBytes(bytes: Long) = if (bytes > 0L) Formatter.formatFileSize(context, bytes) else "—"
 
-  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val photoHeight = (maxHeight - 150.dp).coerceIn(150.dp, 560.dp)
     PaperArrival(page, 10.dp) {
       key(page) {
-        LazyColumn(
-          modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
-          contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          item(key = "header") {
-            val title = when {
-              queueOpen -> "Review queue"
-              reviewing -> "Review photos"
-              else -> "Clean up"
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              if (queueOpen || reviewing) {
-                TextButton(onClick = ::back) { Text("Back") }
+        Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+          LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            item(key = "header") {
+              val title = when {
+                binOpen -> "Recycle Bin"
+                reviewing -> "Review photos"
+                else -> "Clean up"
               }
-              Text(title, style = MaterialTheme.typography.headlineMedium, color = Ink)
-              // Keep the live region present so a new message can be spoken without moving focus.
-              Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                lastMessage?.let { message ->
-                  PaperArrival(message, 5.dp, Modifier.fillMaxWidth()) {
-                    Text(message, color = Ink, style = MaterialTheme.typography.bodySmall,
-                      modifier = Modifier.background(Mist, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  if (binOpen || reviewing) {
+                    TextButton(onClick = ::back) { Text("Back") }
+                  }
+                  Text(
+                    title, style = MaterialTheme.typography.headlineMedium, color = Ink,
+                    modifier = Modifier.semantics {
+                      if (reviewing && !binOpen) {
+                        liveRegion = LiveRegionMode.Polite
+                        lastMessage?.let { stateDescription = it }
+                      }
+                    },
+                  )
+                }
+                // Keep the live region present so a new message can be spoken without moving focus.
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                  lastMessage?.takeIf { !reviewing || binOpen }?.let { message ->
+                    PaperArrival(message, 5.dp, Modifier.fillMaxWidth()) {
+                      Text(message, color = Ink, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.background(Mist, ButtonShape).padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
                   }
                 }
               }
             }
-          }
 
-          if (selectedOnly) item(key = "selected_photos") {
-            DeskPanel {
-              Text("Reviewing the photos you shared with Seeq.", color = Ink)
-            }
-          }
-
-          when (val data = loaded) {
-            CleanupLoad.Loading -> item(key = "loading") {
+            if (selectedOnly && !reviewing && !binOpen) item(key = "selected_photos") {
               DeskPanel {
-                if (animateMotion) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
-                Text("Reading available photo details…", color = Ink)
+                Text("Reviewing the photos you shared with Seeq.", color = Ink)
               }
             }
-            CleanupLoad.Unavailable -> item(key = "error") {
-              DeskPanel {
-                Text("Couldn’t read the available photos.", color = Ink)
-                OutlinedButton(onClick = { reload += 1 }) { Text("Try again") }
+
+            when (loaded) {
+              CleanupLoad.Loading -> item(key = "loading") {
+                DeskPanel {
+                  if (animateMotion) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
+                  Text("Reading available photo details…", color = Ink)
+                }
               }
-            }
-            is CleanupLoad.Available -> {
-              val photos = data.photos
-              val queued = ledger.queued(photos)
-              when {
-                queueOpen -> {
-                  item(key = "queue_summary") {
-                    DesktopReceipt(
-                      eyebrow = "Staged only",
-                      title = queued.size.toString() + " queued",
-                      supporting = if (queued.isEmpty()) "Photos you queue during review appear here."
-                        else "${describeBytes(totalKnownBytes(queued))} in this review. Photos stay in your library.",
-                    )
-                  }
-                  items(queued, key = { it.key.volume + ":" + it.key.id }) { photo ->
-                    DeskPanel(
-                      modifier = if (animateMotion) Modifier.animateItem(
-                        fadeInSpec = null, placementSpec = PaperMotionQueuePlacement, fadeOutSpec = null,
-                      ) else Modifier,
-                    ) {
-                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ReviewPhoto(
-                          photo, modifier = Modifier.size(52.dp).clip(ButtonShape).background(Mist),
-                          previewSize = 160, scale = ContentScale.Crop, announceFallback = false,
+              CleanupLoad.Unavailable -> item(key = "error") {
+                DeskPanel {
+                  Text("Couldn’t read the available photos.", color = Ink)
+                  OutlinedButton(onClick = { reload += 1 }) { Text("Try again") }
+                }
+              }
+              is CleanupLoad.Available -> {
+                when {
+                  binOpen -> {
+                    item(key = "bin_summary") {
+                      DeskPanel {
+                        Text(
+                          if (binPhotos.isEmpty()) "Recycle Bin is empty" else "${binPhotos.size} ready to review",
+                          style = MaterialTheme.typography.titleLarge,
+                          color = Ink,
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                          Text(photo.name ?: "Unnamed photo", color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                          Text(photoDetails(photo, describeBytes(photo.estimatedBytes)), style = MaterialTheme.typography.bodySmall, color = Ink)
+                        Text(
+                          if (binPhotos.isEmpty()) "Photos you clear during review appear here."
+                          else "${describeBytes(totalKnownBytes(binPhotos))} selected. Photos stay in your library until you delete them.",
+                          color = Ink,
+                        )
+
+                      }
+                    }
+                    items(binPhotos, key = { it.key.volume + ":" + it.key.id }) { photo ->
+                      DeskPanel(
+                        modifier = if (animateMotion) Modifier.animateItem(
+                          fadeInSpec = null, placementSpec = BinRowPlacement, fadeOutSpec = null,
+                        ) else Modifier,
+                      ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                          ReviewPhoto(
+                            photo, modifier = Modifier.size(60.dp).clip(ButtonShape).background(Mist),
+                            previewSize = 160, scale = ContentScale.Crop, announceFallback = false,
+                          )
+                          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(photo.name ?: "Unnamed photo", color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(photoDetails(photo, describeBytes(photo.estimatedBytes)), style = MaterialTheme.typography.bodySmall, color = Ink)
+                          }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          TextButton(onClick = {
+                            onLedger { previous ->
+                              previous.restore(photo.key).also { if (it !== previous) lastMessage = "Photo restored to review." }
+                            }
+                          }) { Text("Restore") }
+                          if (Build.VERSION.SDK_INT < 30) {
+                            TextButton(onClick = { requestDeletion(listOf(photo)) }) { Text("Delete permanently") }
+                          }
                         }
                       }
-                      TextButton(onClick = {
-                        onLedger { previous ->
-                          previous.removeQueued(photo.key).also { if (it !== previous) lastMessage = "Removed from queue." }
-                        }
-                      }) { Text("Remove from queue") }
                     }
                   }
-                  if (ledger.marks.isNotEmpty()) item(key = "queue_undo") {
-                    DeskButton("Undo last choice", onClick = ::undo)
-                  }
-                }
-                reviewing -> {
-                  val all = reviewPhotos
-                  val remaining = ledger.remaining(all)
-                  val busy = remaining.firstOrNull()?.key?.let { it == settlingCard } == true
-                  if (remaining.isEmpty()) {
-                    item(key = "end") {
-                      DesktopReceipt(
-                        eyebrow = "Review desk",
-                        title = if (all.isEmpty()) "No photos to review" else "Review complete",
-                        supporting = when {
-                          all.isNotEmpty() -> "Your choices are temporary. No files were changed."
-                          selectedOnly -> "None of the photos you’ve shared match this deck."
-                          else -> "No screenshots or large photos were found."
-                        },
-                      )
-                    }
-                  } else {
-                    val current = remaining.first()
-                    item(key = current.key.volume + ":" + current.key.id) {
-                      ReviewDeck(
-                        photo = current,
-                        caption = photoDetails(current, describeBytes(current.estimatedBytes)),
-                        remaining = remaining.size,
-                        total = all.size,
-                        onSettling = { active ->
-                          if (active) settlingCard = current.key
-                          else if (settlingCard == current.key) settlingCard = null
-                        },
-                        onChoice = { choice ->
-                          onLedger { previous ->
-                            previous.decideTop(all, current.key, choice).also { updated ->
-                              if (updated !== previous) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                lastMessage = when (choice) {
-                                  ReviewChoice.Keep -> "Marked to keep."
-                                  ReviewChoice.Queue -> "Added to review queue."
-                                  ReviewChoice.Skip -> "Skipped for this pass."
+                  reviewing -> {
+                    val all = reviewPhotos
+                    val remaining = ledger.remaining(all)
+                    val busy = remaining.firstOrNull()?.key?.let { it == settlingCard } == true
+                    if (remaining.isEmpty()) {
+                      item(key = "end") {
+                        DesktopReceipt(
+                          eyebrow = "Review desk",
+                          title = if (all.isEmpty()) "No photos to review" else "Review complete",
+                          supporting = when {
+                            binPhotos.isNotEmpty() -> "Open the Recycle Bin to review the photos you cleared."
+                            all.isNotEmpty() -> "You’re all caught up."
+                            selectedOnly -> "None of the photos you’ve shared match this deck."
+                            else -> "No screenshots or large photos were found."
+                          },
+                        )
+                      }
+                    } else {
+                      val current = remaining.first()
+                      item(key = current.key.volume + ":" + current.key.id) {
+                        ReviewDeck(
+                          photo = current,
+                          caption = photoDetails(current, describeBytes(current.estimatedBytes)),
+                          maxPhotoHeight = photoHeight,
+                          remaining = remaining.size,
+                          total = all.size,
+                          onSettling = { active ->
+                            if (active) settlingCard = current.key
+                            else if (settlingCard == current.key) settlingCard = null
+                          },
+                          onChoice = { choice ->
+                            onLedger { previous ->
+                              previous.decideTop(all, current.key, choice).also { updated ->
+                                if (updated !== previous) {
+                                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                  lastMessage = when (choice) {
+                                    ReviewChoice.Keep -> "Marked to keep."
+                                    ReviewChoice.Clear -> "Moved to the Recycle Bin."
+                                  }
                                 }
                               }
                             }
-                          }
-                        },
-                      )
+                          },
+                        )
+                      }
+                    }
+                    item(key = "deck_footer") {
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        DeskButton("Undo", enabled = !busy && ledger.marks.isNotEmpty(), modifier = Modifier.weight(1f),
+                          onClick = ::undo)
+                        DeskButton("Recycle Bin (${binPhotos.size})", enabled = !busy, modifier = Modifier.weight(1f),
+                          primary = remaining.isEmpty() && binPhotos.isNotEmpty(), onClick = { lastMessage = null; binOpen = true })
+                      }
                     }
                   }
-                  item(key = "deck_footer") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                      DeskButton("Undo", enabled = !busy && ledger.marks.isNotEmpty(), modifier = Modifier.weight(1f),
-                        onClick = ::undo)
-                      DeskButton("Review queue (${queued.size})", enabled = !busy, modifier = Modifier.weight(1f),
-                        onClick = { lastMessage = null; queueOpen = true })
-                    }
-                  }
-                }
-                else -> {
-                  val remaining = ledger.remaining(reviewPhotos)
-                  item(key = "review") {
-                    DeskPanel {
-                      Text(
-                        if (remaining.isEmpty()) "You're caught up" else "${remaining.size} photos to review",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Ink,
-                      )
-                      Text("Screenshots and large photos. Your choices stay in a review queue.", color = Ink)
-                      if (remaining.isNotEmpty()) {
-                        InkButton("Start review", modifier = Modifier.fillMaxWidth(), onClick = {
+                  else -> {
+                    val remaining = ledger.remaining(reviewPhotos)
+                    item(key = "review") {
+                      DeskPanel {
+                        Text(
+                          if (remaining.isEmpty()) "You're caught up" else "${remaining.size} photos to review",
+                          style = MaterialTheme.typography.titleLarge,
+                          color = Ink,
+                        )
+                        Text("Keep photos you want. Clear the rest into the Recycle Bin.", color = Ink)
+                        if (remaining.isNotEmpty()) {
+                          InkButton("Start review", modifier = Modifier.fillMaxWidth(), onClick = {
+                            lastMessage = null
+                            reviewing = true
+                          })
+                        }
+                        DeskButton("Recycle Bin (${binPhotos.size})", modifier = Modifier.fillMaxWidth(), onClick = {
                           lastMessage = null
-                          reviewing = true
+                          binOpen = true
                         })
-                      }
-                      if (queued.isNotEmpty()) {
-                        DeskButton("Review queue (${queued.size})", modifier = Modifier.fillMaxWidth(), onClick = {
-                          lastMessage = null
-                          queueOpen = true
-                        })
-                      }
-                      if (remaining.isEmpty() && ledger.marks.isNotEmpty()) {
-                        TextButton(onClick = ::undo) { Text("Undo last choice") }
+                        if (remaining.isEmpty() && ledger.marks.isNotEmpty()) {
+                          TextButton(onClick = ::undo) { Text("Undo last choice") }
+                        }
                       }
                     }
                   }
                 }
               }
             }
+          }
+          if (batch.isNotEmpty()) {
+            InkButton(
+              text = "Delete ${batch.size} permanently",
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+              onClick = { requestDeletion(batch) },
+            )
           }
         }
       }
@@ -391,30 +435,15 @@ private fun DeskButton(
   primary: Boolean = false,
   onClick: () -> Unit,
 ) {
-  if (primary) {
-    Button(
-      onClick = onClick,
-      modifier = modifier.heightIn(min = 48.dp),
-      enabled = enabled,
-      shape = ButtonShape,
-      colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper),
-    ) { Text(label) }
-    return
-  }
-  OutlinedButton(
-    onClick = onClick,
-    modifier = modifier.heightIn(min = 48.dp),
-    enabled = enabled,
-    shape = ButtonShape,
-    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink, containerColor = Paper),
-  ) { Text(label) }
+  if (primary) InkButton(label, onClick, modifier, enabled)
+  else QuietButton(label, onClick, modifier, enabled)
 }
 
 @Composable
 private fun ReviewDeck(
   photo: CleanupPhoto,
   caption: String,
+  maxPhotoHeight: Dp,
   remaining: Int,
   total: Int,
   onSettling: (Boolean) -> Unit,
@@ -422,14 +451,16 @@ private fun ReviewDeck(
 ) {
   val scope = rememberCoroutineScope()
   val reduced = !motionEnabled()
+  val view = LocalView.current
   Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
     Text("${total - remaining + 1} of $total", style = MaterialTheme.typography.labelLarge, color = Ink)
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().aspectRatio(1.08f).clipToBounds()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
       val width = with(LocalDensity.current) { maxWidth.toPx() }
       var offset by remember(photo.key) { mutableFloatStateOf(0f) }
       var moving by remember(photo.key) { mutableStateOf(false) }
+      var armed by remember(photo.key) { mutableStateOf<ReviewChoice?>(null) }
 
-      suspend fun settle(choice: ReviewChoice?) {
+      suspend fun settle(choice: ReviewChoice?, velocity: Float = 0f) {
         if (moving) return
         moving = true
         onSettling(true)
@@ -437,74 +468,89 @@ private fun ReviewDeck(
           if (!reduced) {
             val target = when (choice) {
               ReviewChoice.Keep -> width * 1.16f
-              ReviewChoice.Queue -> -width * 1.16f
+              ReviewChoice.Clear -> -width * 1.16f
               else -> 0f
             }
-            val spec = if (choice == ReviewChoice.Keep || choice == ReviewChoice.Queue)
+            val spec = if (choice == ReviewChoice.Keep || choice == ReviewChoice.Clear)
               tween<Float>(PaperMotion.CardMs, easing = FastOutLinearInEasing)
             else PaperMotion.settle
-            animate(initialValue = offset, targetValue = target, animationSpec = spec) { value, _ -> offset = value }
+            animate(
+              initialValue = offset, targetValue = target,
+              initialVelocity = if (choice == null) velocity.coerceIn(-width * 4, width * 4) else 0f,
+              animationSpec = spec,
+            ) { value, _ -> offset = value }
           }
           offset = 0f
           if (choice != null) onChoice(choice)
         } finally {
+          armed = null
           moving = false
           onSettling(false)
         }
       }
 
-      Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).background(Mist, CardShape))
-      Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp).graphicsLayer {
-        val lift = if (reduced || width <= 0f) 0f else (abs(offset) / width).coerceIn(0f, 1f)
-        scaleX = 1f + 0.025f * lift
-        translationY = -4.dp.toPx() * lift
-      }.background(Mist, CardShape))
-      PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 19.dp, bottom = 1.dp)
-            .graphicsLayer {
-              translationX = if (reduced) 0f else offset
-              rotationZ = if (reduced || width <= 0f) 0f else (offset / width * 11f).coerceIn(-11f, 11f)
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(max = maxPhotoHeight).aspectRatio(.78f).clipToBounds()) {
+          Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).background(Mist, CardShape))
+          Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp).graphicsLayer {
+            val lift = if (reduced || width <= 0f) 0f else (abs(offset) / width).coerceIn(0f, 1f)
+            scaleX = 1f + 0.025f * lift
+            translationY = -4.dp.toPx() * lift
+          }.background(Mist, CardShape))
+          PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
+            Box(
+              modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 19.dp, bottom = 1.dp)
+                .graphicsLayer {
+                  translationX = if (reduced) 0f else offset
+                  rotationZ = if (reduced || width <= 0f) 0f else (offset / width * 11f).coerceIn(-11f, 11f)
+                }
+                .clip(CardShape)
+                .background(Mist)
+                .border(1.dp, Hairline, CardShape)
+                .draggable(
+                  state = rememberDraggableState { delta ->
+                    if (!moving && width > 0f) {
+                      offset = (offset + delta).coerceIn(-width, width)
+                      val current = swipeDecision(offset, width)
+                      if (current != null && current != armed) {
+                        armed = current
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                      } else if (abs(offset) < width * .18f) {
+                        armed = null
+                      }
+                    }
+                  },
+                  orientation = Orientation.Horizontal,
+                  onDragStopped = { velocity -> settle(swipeDecision(offset, width), velocity) },
+                ),
+            ) {
+              key(photo.key) {
+                ReviewPhoto(photo, modifier = Modifier.fillMaxSize().padding(2.dp), previewSize = 1280)
+              }
+              if (width > 0f && abs(offset) > width * 0.1f) {
+                val willKeep = offset > 0f
+                Text(
+                  if (willKeep) "KEEP" else "CLEAR",
+                  style = Label,
+                  color = Ink,
+                  modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
+                    .padding(12.dp).background(if (willKeep) Paper else Mist, ButtonShape).padding(10.dp),
+                )
+              }
             }
-            .clip(CardShape)
-            .background(Mist)
-            .border(1.dp, Hairline, CardShape)
-            .draggable(
-              state = rememberDraggableState { delta ->
-                if (!moving && width > 0f) offset = (offset + delta).coerceIn(-width, width)
-              },
-              orientation = Orientation.Horizontal,
-              onDragStopped = { settle(swipeDecision(offset, width)) },
-            ),
-        ) {
-          key(photo.key) {
-            ReviewPhoto(photo, modifier = Modifier.fillMaxSize().padding(bottom = 56.dp).padding(8.dp))
-          }
-          if (width > 0f && abs(offset) > width * 0.1f) {
-            val willKeep = offset > 0f
-            Text(
-              if (willKeep) "KEEP" else "QUEUE",
-              style = Label,
-              color = Ink,
-              modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
-                .padding(12.dp).background(if (willKeep) Paper else Mist, ButtonShape).padding(10.dp),
-            )
           }
         }
-      }
-      // A fixed action rail keeps all gestures optional and does not move with the photo.
-      Row(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        DeskButton("Queue", modifier = Modifier.weight(1f), enabled = !moving,
-          onClick = { scope.launch { settle(ReviewChoice.Queue) } })
-        DeskButton("Skip", modifier = Modifier.weight(1f), enabled = !moving,
-          onClick = { scope.launch { settle(ReviewChoice.Skip) } })
-        DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving, primary = true,
-          onClick = { scope.launch { settle(ReviewChoice.Keep) } })
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          DeskButton("Clear", modifier = Modifier.weight(1f), enabled = !moving,
+            onClick = { scope.launch { settle(ReviewChoice.Clear) } })
+          DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving, primary = true,
+            onClick = { scope.launch { settle(ReviewChoice.Keep) } })
+        }
       }
     }
     Text(photo.name ?: "Unnamed photo", style = MaterialTheme.typography.titleMedium, color = Ink,

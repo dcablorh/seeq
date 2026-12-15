@@ -53,35 +53,57 @@ class CleanupReviewTest {
     val a = photo(1)
     val b = photo(2)
     val c = photo(3)
-    val chosen = ReviewLedger().decide(a.key, ReviewChoice.Queue).decide(c.key, ReviewChoice.Keep)
+    val chosen = ReviewLedger().decide(a.key, ReviewChoice.Clear).decide(c.key, ReviewChoice.Keep)
     assertEquals(listOf(b), chosen.remaining(listOf(a, b, c)))
-    assertEquals(listOf(a), chosen.queued(listOf(a, b, c)))
+    assertEquals(listOf(a), chosen.binPhotos(listOf(a, b, c)))
     assertEquals(chosen, chosen.decide(a.key, ReviewChoice.Keep))
     val undo = chosen.undo()
     assertEquals(listOf(b, c), undo.remaining(listOf(a, b, c)))
-    assertEquals(emptyList<CleanupPhoto>(), undo.undo().queued(listOf(a, b, c)))
+    assertEquals(emptyList<CleanupPhoto>(), undo.undo().binPhotos(listOf(a, b, c)))
   }
 
   @Test fun outgoingCardActionsNeverTouchTheNextCard() {
     val a = photo(1)
     val b = photo(2)
     val group = listOf(a, b)
-    val chosen = ReviewLedger().decideTop(group, a.key, ReviewChoice.Queue)
+    val chosen = ReviewLedger().decideTop(group, a.key, ReviewChoice.Clear)
     assertEquals(chosen, chosen.decideTop(group, a.key, ReviewChoice.Keep))
     assertEquals(listOf(b), chosen.remaining(group))
-    assertEquals(listOf(b), chosen.decideTop(group, b.key, ReviewChoice.Skip).undo().remaining(group))
-    assertEquals(group, chosen.removeQueued(a.key).remaining(group))
-    assertTrue(chosen.removeQueued(a.key).queued(group).isEmpty())
+    assertEquals(listOf(b), chosen.decideTop(group, b.key, ReviewChoice.Keep).undo().remaining(group))
+    assertEquals(group, chosen.restore(a.key).remaining(group))
+    assertTrue(chosen.restore(a.key).binPhotos(group).isEmpty())
   }
 
   @Test fun changingVisibleAccessDropsPriorInvisibleChoices() {
     val a = photo(1)
     val b = photo(2)
-    val chosen = ReviewLedger().decide(b.key, ReviewChoice.Queue).decide(a.key, ReviewChoice.Skip)
+    val chosen = ReviewLedger().decide(b.key, ReviewChoice.Clear).decide(a.key, ReviewChoice.Keep)
     val visible = chosen.retainVisible(listOf(b))
-    assertEquals(listOf(b), visible.queued(listOf(b)))
+    assertEquals(listOf(b), visible.binPhotos(listOf(b)))
     assertEquals(listOf(b), visible.undo().remaining(listOf(b)))
-    assertEquals(emptyList<CleanupPhoto>(), visible.queued(emptyList()))
+    assertEquals(emptyList<CleanupPhoto>(), visible.binPhotos(emptyList()))
+  }
+
+  @Test fun persistedBinRetainsUnconfirmedPhotosAndForgetsDeletedOnes() {
+    val a = photo(1)
+    val b = photo(2)
+    val candidates = listOf(a, b)
+    val ledger = ReviewLedger().decideTop(candidates, a.key, ReviewChoice.Clear)
+      .decideTop(candidates, b.key, ReviewChoice.Clear)
+
+    val recovered = decodeReviewLedger(ledger.encode())
+    assertEquals(listOf(b, a), recovered.binPhotos(candidates))
+    assertEquals(listOf(b), recovered.removeDeleted(setOf(a.key)).binPhotos(candidates))
+  }
+
+  @Test fun aChangedPhotoMustBeReviewedAgainBeforeItCanBeDeleted() {
+    val original = photo(1, name = "Screenshot_original.webp", bytes = 100)
+    val replacement = original.copy(name = "Screenshot_replacement.webp", generationAdded = 2)
+    val ledger = ReviewLedger().decideTop(listOf(original), original.key, ReviewChoice.Clear)
+
+    assertEquals(listOf(original), ledger.binPhotos(listOf(original)))
+    assertTrue(ledger.binPhotos(listOf(replacement)).isEmpty())
+    assertEquals(listOf(replacement), ledger.retainVisible(listOf(replacement)).remaining(listOf(replacement)))
   }
 
   @Test fun smallOrInvalidSwipesNeverQueueAnItem() {
@@ -89,7 +111,7 @@ class CleanupReviewTest {
     assertNull(swipeDecision(80f, 320f))
     assertNull(swipeDecision(Float.NaN, 320f))
     assertNull(swipeDecision(400f, 0f))
-    assertEquals(ReviewChoice.Queue, swipeDecision(-90f, 320f))
+    assertEquals(ReviewChoice.Clear, swipeDecision(-90f, 320f))
     assertEquals(ReviewChoice.Keep, swipeDecision(90f, 320f))
   }
 

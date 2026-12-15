@@ -17,9 +17,9 @@ with no internet connection.
 
 ## Download and install
 
-Download [`seeq-1.2-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.2/seeq-1.2-arm64.apk)
-from the [v1.2 release](https://github.com/dcablorh/seeq/releases/tag/v1.2). It includes the redesigned Search,
-Clean up, and onboarding screens.
+Download [`seeq-1.3-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.3/seeq-1.3-arm64.apk)
+from the [v1.3 release](https://github.com/dcablorh/seeq/releases/tag/v1.3). It includes the new launch and onboarding
+experience, a persistent Recycle Bin, and full-screen photo previews.
 
 **Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
 32-bit ARM or x86 devices.
@@ -65,9 +65,9 @@ different key cannot replace it. Keep your existing install if you need its data
   The model stays on the phone. This is visual search, not OCR or exact text search inside photos.
 - **Filter by dates.** Search for phrases such as `photos from August 5` or `in 2023`. An unquoted date filters
   by when the photo was taken; quoted text stays part of the search phrase.
-- **Review local photos in Clean up.** Find likely screenshots and large photos (at least 8 MB), then Keep, Skip
-  or Queue each photo using gestures or buttons. Undo is available. The session queue is for review only and
-  never deletes, moves or edits photos.
+- **Review local photos in Clean up.** Find screenshots and photos of at least 8 MB. Use Keep or Clear to
+  review them, then restore or confirm permanent deletion from the Recycle Bin. Clearing leaves the original
+  in the library until deletion is confirmed. Android 10 deletes one photo at a time.
 - **Open photo previews in the app.** Tap a Search result to see a local preview; open the gallery app only if you
   choose to. Android Back or Close returns to the results.
 - **Get clear feedback.** Search and the keyboard's Search action submit immediately; typing still uses a short
@@ -83,7 +83,7 @@ See [interaction details](docs/interaction-motion.md), [visual ranking](docs/sea
 
 ## First run
 
-Onboarding demonstrates Search and Clean up before asking for photo access. After setup, switch between them using the bottom tabs.
+On the welcome screen, choose Search photos or Clean up. Seeq asks for photo access when you choose. Switch between them anytime using the bottom tabs.
 
 | Choice | What happens |
 | --- | --- |

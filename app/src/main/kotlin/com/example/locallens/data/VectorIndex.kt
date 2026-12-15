@@ -56,6 +56,9 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
     return removed
   }
 
+  @Synchronized
+  fun remove(deleted: Set<Long>) = retainOnly(ids - deleted)
+
   /** Every indexed photo, most recently taken first. */
   @Synchronized
   fun newestFirst(): List<PhotoRecord> = records.sortedByDescending { it.takenMs }
