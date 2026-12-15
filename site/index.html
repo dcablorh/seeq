@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Find photos by what you remember and tidy your camera roll with Seeq, a local-first Android app.">
+  <meta name="theme-color" content="#f6f5f4">
+  <title>Seeq — Find the photo you’re thinking of</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top shell">
+    <a class="brand" href="./"><img src="mark.svg" width="32" height="32" alt="">seeq</a>
+    <nav aria-label="Main navigation">
+      <a href="#demo">Try the demo</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <a class="top-link" href="#download">Get Seeq </a>
+  </header>
+  <main id="main">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="dot"></span> YOUR CAMERA ROLL, MADE FINDABLE</p>
+        <h1 id="hero-title">Find the photo<br>you <span>remember.</span></h1>
+        <p class="intro">The blue car at night. The umbrella in the rain. Describe what you remember, and Seeq looks for it on your Android phone.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/dcablorh/seeq/releases/download/v1.3/seeq-1.3-arm64.apk">Download Android APK <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#demo">Try a sample</a>
+        </div>
+        <p class="fine">v1.3 · Android 10 or newer · 64-bit ARM</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="art-label">A LITTLE LESS SCROLLING.</span>
+        <svg class="sketch" viewBox="0 0 420 330" xmlns="http://www.w3.org/2000/svg">
+          <path d="M25 49q12-11 27-3M23 58q22-8 32 1M344 257q27-3 39-19" fill="none" stroke="#242321" stroke-width="2.1" stroke-linecap="round"/>
+          <g class="sketch-left" transform="rotate(-10 116 140)"><rect x="45" y="72" width="144" height="152" rx="12" fill="#fff" stroke="#242321" stroke-width="2"/><rect x="56" y="83" width="122" height="102" rx="6" fill="#f6d5b8"/><circle cx="145" cy="108" r="13" fill="#fff5e7"/><path d="M56 160l28-36 31 19 21-25 42 42v25H56z" fill="#bb8069"/><path d="M75 202h51" stroke="#242321" stroke-width="2" stroke-linecap="round"/></g>
+          <g class="sketch-center" transform="rotate(8 249 169)"><rect x="153" y="80" width="192" height="179" rx="12" fill="#fff" stroke="#242321" stroke-width="2"/><rect x="166" y="93" width="165" height="122" rx="6" fill="#b8d5eb"/><path d="M166 175q45-31 89-6 29 16 76-8v54H166z" fill="#7e9eae"/><path d="M196 157q37-50 75 0z" fill="#fff" stroke="#242321" stroke-width="2" stroke-linejoin="round"/><path d="M234 157v26q0 9 7 9" fill="none" stroke="#242321" stroke-width="2" stroke-linecap="round"/><path d="M183 229h62" stroke="#242321" stroke-width="2" stroke-linecap="round"/></g>
+          <path d="M356 94l7-15 6 15 16 7-16 6-6 16-7-16-15-6z" fill="#ffb110" stroke="#242321" stroke-width="2" stroke-linejoin="round"/>
+          <g class="sketch-loupe"><circle cx="286" cy="187" r="43" fill="#e6f3fe" fill-opacity=".62" stroke="#242321" stroke-width="4"/><path d="m319 216 35 36" stroke="#242321" stroke-width="11" stroke-linecap="round"/><path d="M266 185q11-15 25-10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>
+          <path d="M109 254q7 12 26 13m-26-13 2 10m-2-10 9 1" fill="none" stroke="#242321" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="scribble">Oh, there it is.</span>
+      </div>
+    </section>
+    <section class="demo shell" id="demo" aria-labelledby="demo-title">
+      <p class="eyebrow">A TINY CAMERA ROLL</p>
+      <h2 id="demo-title">Try it with our photos.</h2>
+      <p class="section-intro">Use this sample library to see how search and cleanup feel. Nothing here opens your camera roll.</p>
+      <div class="workspace">
+        <div class="workspace-top"><a class="brand mini" href="#main"><img src="mark.svg" width="24" height="24" alt="">seeq</a><span class="sample">Illustrative demo</span></div>
+        <div class="modes" aria-label="Demo view">
+          <button type="button" aria-pressed="true" data-mode="search">Search photos</button>
+          <button type="button" aria-pressed="false" data-mode="cleanup">Clean up</button>
+        </div>
+        <div id="demo-options">
+          <form id="sample-search" role="search">
+            <label class="sr-only" for="query">Search sample photos</label>
+            <input id="query" type="search" placeholder="Try “umbrella in the rain”" autocomplete="off">
+            <button class="button primary" type="submit">Find</button>
+          </form>
+          <div class="suggestions" aria-label="Example searches">
+            <button type="button" data-query="umbrella in the rain">Umbrella in the rain</button>
+            <button type="button" data-query="blue car">Blue car</button>
+            <button type="button" data-query="mountains">Mountains</button>
+          </div>
+        </div>
+        <p class="demo-status" role="status" id="status">Loading sample photos…</p>
+        <div class="tiles" id="tiles"></div>
+        <section id="bin" class="bin" aria-labelledby="bin-title" hidden><h3 id="bin-title">Sample Recycle Bin</h3><div id="discarded"></div></section>
+        <noscript><p class="demo-status">Turn on JavaScript to try the illustrated demo. You can still download the Android app.</p></noscript>
+      </div>
+    </section>
+    <section class="features shell" id="privacy" aria-label="Search, cleanup and privacy">
+      <article><span class="feature-icon sky" aria-hidden="true">⌕</span><h2>Search by memory.</h2><p>Describe the scene, color, or object you remember. Seeq uses a visual model to look for similar photos.</p></article>
+      <article><span class="feature-icon peach" aria-hidden="true">↶</span><h2>Give clutter a second look.</h2><p>Review screenshots and large photos before clearing them. You can restore items from Seeq’s Recycle Bin.</p></article>
+      <article><span class="feature-icon amber" aria-hidden="true">✳</span><h2>Keep it on your phone.</h2><p>After the initial model download, visual search runs offline. Your photos and searches are processed on your device.</p></article>
+    </section>
+    <section class="ending shell" id="download"><div><p class="eyebrow">SEEQ FOR ANDROID</p><h2>Go find that photo.</h2></div><div><a class="button primary" href="https://github.com/dcablorh/seeq/releases/download/v1.3/seeq-1.3-arm64.apk">Get v1.3 for Android <span aria-hidden="true">↓</span></a><p class="fine">Direct APK from GitHub · <a href="https://github.com/dcablorh/seeq/releases/tag/v1.3">Release notes</a></p></div></section>
+  </main>
+  <footer class="shell"><span>Seeq</span><a href="https://github.com/dcablorh/seeq">GitHub</a></footer>
+</body>
+</html>
