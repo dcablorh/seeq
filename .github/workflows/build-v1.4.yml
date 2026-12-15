@@ -20,7 +20,8 @@ jobs:
           name: seeq-v1.4-apk
           path: app/build/outputs/apk/release/app-release.apk
           compression-level: 0
-          if-no-files-found: error  offline-ocr:
+          if-no-files-found: error
+  offline-ocr:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
