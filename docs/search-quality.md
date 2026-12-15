@@ -1,9 +1,8 @@
-# Text in photos review; keep visual baseline unchanged
+# Offline text and visual search
 
-Source baseline: cc444b32. This is a source-only review, not an APK or a retrieval score.
-Seeq's CLIP ViT-B/32 remains unchanged. An optional on-device text lane handles a separate problem: words actually printed on receipts and screenshots.
+Text search is enabled by default. It uses bundled on-device OCR to find words printed on photos. Visual search uses CLIP ViT-B/32 after its separate download.
 
-- On Search's empty screen, enable Text in photos. The separate queue reads currently available photos, processes at most 250 / checks a two-minute deadline between photos (one active decode, max 1536px long edge), resumes after progress, and doesn't rebuild the CLIP index. Blank OCR is recorded as a processed revision; unreadable photos are not treated as blank.
+- After you grant photo access, the text worker reads currently available photos, processes at most 250 / checks a two-minute deadline between photos (one active decode, max 1536px long edge), resumes after progress, and doesn't rebuild the CLIP index. Blank OCR is recorded as a processed revision; unreadable photos are not treated as blank.
 - Search text: invoice 104 or use quotes around the whole fact for literal matching. The unquoted text: prefix treats its contents as literal, including date words. To filter by capture date, use a quoted phrase followed by "from August 5", without the text: prefix. This route does not accept visual similarity as text evidence. Ordinary searches keep the strongest visual result first, then interleave/deduplicate exact text hits. Exact means whole normalized tokens in order, not byte-for-byte punctuation; the recognized text itself can be wrong.
 - Bundled ML Kit Latin OCR adds about 4 MB per architecture per Google. Text stays in an app-private SQLite FTS database under noBackupFilesDir. IDs are checked against a fresh MediaStore list and per-image modification time before showing results. Turn off to stop jobs, invalidate outstanding writes and remove the OCR DB and associated files. No OCR corpus or queries are uploaded or logged.
 

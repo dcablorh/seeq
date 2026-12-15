@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.locallens.ui.PhotoPermissionScreen
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.PeachNote
@@ -43,7 +42,6 @@ import com.example.locallens.ui.theme.QuietButton
 
 @Composable
 fun OnboardingFlow(
-  viewModel: MainViewModel,
   hasAccess: Boolean,
   onAccessGranted: () -> Unit,
   onFinished: (openCleanup: Boolean) -> Unit,
@@ -51,17 +49,9 @@ fun OnboardingFlow(
 ) {
   var stage by rememberSaveable { mutableStateOf(SetupStage.Welcome) }
   var destination by rememberSaveable { mutableStateOf(SetupDestination.Search) }
-  val model by viewModel.model.collectAsStateWithLifecycle()
-  val advance = setupAdvance(stage, hasAccess, model == ModelState.Ready, destination)
-
-  LaunchedEffect(advance) {
-    when (advance) {
-      SetupAdvance.Stay -> Unit
-      SetupAdvance.AskForPhotos -> stage = SetupStage.Photos
-      SetupAdvance.SetUpSearch -> stage = SetupStage.Search
-      SetupAdvance.OpenSearch -> onFinished(false)
-      SetupAdvance.OpenCleanup -> onFinished(true)
-    }
+  val completed = completedSetup(stage, hasAccess, destination)
+  LaunchedEffect(completed) {
+    completed?.let { onFinished(it == SetupDestination.Cleanup) }
   }
   val goBack = { stage = SetupStage.Welcome }
   BackHandler(stage != SetupStage.Welcome, onBack = goBack)
@@ -71,22 +61,15 @@ fun OnboardingFlow(
       when (stage) {
         SetupStage.Welcome -> WelcomeStep { choice ->
           destination = choice
-          if (hasAccess && choice == SetupDestination.Cleanup) onFinished(true)
-          else if (hasAccess && model == ModelState.Ready) onFinished(false)
-          else stage = continueFromWelcome(hasAccess)
+          if (hasAccess) onFinished(choice == SetupDestination.Cleanup)
+          else stage = SetupStage.Photos
         }
         SetupStage.Photos -> PhotoPermissionScreen(
           onResult = onAccessGranted,
           accessPurpose = if (destination == SetupDestination.Cleanup) "review your camera roll" else "search your camera roll",
           onBack = goBack,
         )
-        SetupStage.Search -> ModelSetupScreen(
-          viewModel = viewModel,
-          state = model,
-          onBack = goBack,
-          onOpenCleanup = if (canOpenCleanup(stage, hasAccess)) ({ onFinished(true) }) else null,
-          onOpenText = if (hasAccess) ({ viewModel.toggleTextSearch(); onFinished(false) }) else null,
-        )
+
       }
     }
   }

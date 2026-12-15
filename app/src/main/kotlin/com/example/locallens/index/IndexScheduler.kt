@@ -13,7 +13,7 @@ import com.example.locallens.ml.ModelDownloadWorker
 import java.util.concurrent.TimeUnit
 
 object IndexScheduler {
-  private const val TEXT_NOW = "index-text-now"
+  internal const val TEXT_NOW = "index-text-now"
   private const val TEXT_PERIODIC = "index-text-periodic"
   private const val NOW = "index-now"
   private const val PERIODIC = "index-periodic"

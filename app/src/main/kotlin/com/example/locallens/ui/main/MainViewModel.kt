@@ -45,6 +45,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   val search: StateFlow<SearchState> = _search
   private val _textSearch = MutableStateFlow(TextSearchControl(graph.ocr.enabled()))
   val textSearch: StateFlow<TextSearchControl> = _textSearch
+  private val _textIndexing = MutableStateFlow(false)
+  val textIndexing: StateFlow<Boolean> = _textIndexing
 
   val indexProgress: StateFlow<IndexProgress> = graph.progress
 
@@ -57,6 +59,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   init {
     observeDownload()
+    viewModelScope.launch {
+      WorkManager.getInstance(application).getWorkInfosForUniqueWorkFlow(IndexScheduler.TEXT_NOW)
+        .map { history -> history.any { !it.state.isFinished } }.distinctUntilChanged()
+        .collect { active ->
+          val finished = _textIndexing.value && !active
+          _textIndexing.value = active
+          if (finished) refreshSearchScope()
+        }
+    }
     viewModelScope.launch {
       graph.progress.collectLatest {
         val records = withContext(Dispatchers.IO) { graph.index.newestFirst() }
@@ -124,6 +135,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun startIndexing() {
     // A running job keeps going; only start (or restart a stalled one) when nothing is indexing in this process.
     if (_model.value == ModelState.Ready && !graph.progress.value.running) IndexScheduler.runNow(getApplication())
+  }
+
+  fun startTextIndexing() {
     if (graph.ocr.enabled()) IndexScheduler.scanText(getApplication())
   }
 

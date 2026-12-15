@@ -1,28 +1,12 @@
 package com.example.locallens.ui.main
 
-/** First-run navigation stays deterministic across Android permission and download callbacks. */
-internal enum class SetupStage { Welcome, Photos, Search }
+/** After permission, route straight to the workspace selected on the welcome screen. */
+internal enum class SetupStage { Welcome, Photos }
 
 internal enum class SetupDestination { Search, Cleanup }
 
-internal enum class SetupAdvance { Stay, AskForPhotos, SetUpSearch, OpenSearch, OpenCleanup }
-
-internal fun continueFromWelcome(hasAccess: Boolean) =
-  if (hasAccess) SetupStage.Search else SetupStage.Photos
-
-internal fun setupAdvance(
+internal fun completedSetup(
   stage: SetupStage,
   hasAccess: Boolean,
-  modelReady: Boolean,
-  destination: SetupDestination = SetupDestination.Search,
-): SetupAdvance = when {
-  stage == SetupStage.Welcome -> SetupAdvance.Stay
-  hasAccess && destination == SetupDestination.Cleanup -> SetupAdvance.OpenCleanup
-  stage == SetupStage.Photos && hasAccess -> SetupAdvance.SetUpSearch
-  stage == SetupStage.Search && !hasAccess -> SetupAdvance.AskForPhotos
-  stage == SetupStage.Search && modelReady -> SetupAdvance.OpenSearch
-  else -> SetupAdvance.Stay
-}
-
-internal fun canOpenCleanup(stage: SetupStage, hasAccess: Boolean) =
-  stage == SetupStage.Search && hasAccess
+  destination: SetupDestination,
+): SetupDestination? = destination.takeIf { stage == SetupStage.Photos && hasAccess }

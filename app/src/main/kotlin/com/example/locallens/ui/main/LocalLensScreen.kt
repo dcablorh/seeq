@@ -119,6 +119,7 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   val panes = rememberSaveableStateHolder()
   fun refreshAccess() {
     hasAccess = hasPhotoAccess(context)
+    if (hasAccess) viewModel.startTextIndexing()
   }
   // Re-check on every return to the app: access can be revoked in Settings.
   LifecycleResumeEffect(Unit) {
@@ -139,7 +140,6 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
 
   if (!onboarded) {
     OnboardingFlow(
-      viewModel = viewModel,
       hasAccess = hasAccess,
       onAccessGranted = ::refreshAccess,
       onFinished = { openCleanup ->
@@ -265,6 +265,7 @@ private fun SearchContent(viewModel: MainViewModel) {
 private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
   val search by viewModel.search.collectAsStateWithLifecycle()
   val textSearch by viewModel.textSearch.collectAsStateWithLifecycle()
+  val textIndexing by viewModel.textIndexing.collectAsStateWithLifecycle()
   val progress by viewModel.indexProgress.collectAsStateWithLifecycle()
   val indexed by viewModel.indexed.collectAsStateWithLifecycle()
   val keyboard = LocalSoftwareKeyboardController.current
@@ -298,14 +299,14 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     if (search.query.isBlank()) {
       BackgroundAccessPrompt(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
       Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Text(if (textSearch.enabled) "Text in photos is on. Try text: invoice 104 after indexing."
-          else "Optional: search words in screenshots and receipts. Recognized Latin-script text stays on this phone.",
+        Text(if (textSearch.enabled) "Try text: invoice 104. Text in your photos stays on this phone."
+          else "Text search is off. You can enable it to find words in screenshots and receipts.",
           color = Ink, style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = viewModel::toggleTextSearch, enabled = !textSearch.changing) {
           Text(if (textSearch.enabled) "Turn off and clear text index" else "Turn on Text in photos")
         }
         if (model == ModelState.Missing || model is ModelState.Failed) {
-          TextButton(onClick = viewModel::downloadModel) { Text("Set up visual search") }
+          TextButton(onClick = viewModel::downloadModel) { Text("Add visual search (155 MB)") }
         }
         if (model is ModelState.Downloading) {
           Text("Visual search is downloading. Text search is still available.", color = Ink)
@@ -342,20 +343,33 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
         SearchSurface.Error -> SearchFeedback(
           "Search interrupted", search.error.orEmpty(), "Try again", submit, error = true,
         )
-        SearchSurface.Intro -> SearchFeedback(
-          "Find a photo by what you remember" ,
-          "Try a color, a place, or something in the frame. Search stays on this phone.",
-          "Try “blue car at night”",
-          { viewModel.onQueryChange("blue car at night"); submit() },
-        )
+        SearchSurface.Intro -> if (model == ModelState.Ready) {
+          SearchFeedback(
+            "Find a photo by what you remember",
+            "Try a color, a place, or something in the frame.",
+            "Try “blue car at night”",
+            { viewModel.onQueryChange("blue car at night"); submit() },
+          )
+        } else {
+          SearchFeedback(
+            "Find words in your photos",
+            if (textIndexing) "Seeq is reading text on this device. Results appear as photos are indexed."
+            else "Try a word from a screenshot, receipt, or sign.",
+            "Search your photos",
+            { searchFocus.requestFocus(); keyboard?.show() },
+          )
+        }
         SearchSurface.Library -> PhotoGrid(indexed, modifier = Modifier.fillMaxSize(), header = {
           Text("Your photos", style = MaterialTheme.typography.titleMedium, color = Ink)
         }) { preview = it }
         SearchSurface.Searching -> SearchPending()
         SearchSurface.Empty -> SearchFeedback(
           "No matches yet",
-          if (progress.running) "Seeq is still indexing. More photos may appear after it's done."
-          else "Try fewer words, or describe one thing you remember.",
+          when {
+            progress.running || textIndexing -> "Seeq is still indexing. More matches may appear when it's done."
+            model != ModelState.Ready -> "Try fewer words from the photo."
+            else -> "Try fewer words, or describe one thing you remember."
+          },
           "Change search",
           { searchFocus.requestFocus(); keyboard?.show() },
         )

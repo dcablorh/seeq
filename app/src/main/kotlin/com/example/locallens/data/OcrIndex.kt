@@ -6,12 +6,12 @@ import android.database.sqlite.SQLiteDatabase
 import com.example.locallens.search.OcrWords
 import java.io.File
 
-/** App-private, opt-in Latin OCR. Text is indexed locally and excluded from backup. */
+/** App-private Latin OCR, enabled by default. Text is indexed locally and excluded from backup. */
 class OcrIndex(context: Context) {
   private val prefs = context.getSharedPreferences("seeq_text_search", Context.MODE_PRIVATE)
   private val file = File(context.noBackupFilesDir, "photo-text-v1.db")
   private var open: SQLiteDatabase? = null
-  private var enabled = prefs.getBoolean("enabled", false)
+  private var enabled = prefs.getBoolean("enabled", true)
   private var generation = 0L
 
   @Synchronized fun enabled(): Boolean = enabled

@@ -20,7 +20,7 @@ class OcrIndexDeviceTest {
     }
     val first = OcrIndex(context)
     val photos = (1L..251L).map { PhotoRecord(it, 0, 1000) }
-    first.setEnabled(true)
+    assertTrue(first.enabled())
     try {
       val token = first.session()!!
       for (photo in photos.take(250)) first.record(token, photo, null) { true }
@@ -34,6 +34,7 @@ class OcrIndexDeviceTest {
         reopened.record(active, photos.last(), "marigold") { false }
         assertTrue(reopened.search("marigold", visible, 10).isEmpty())
         reopened.setEnabled(false)
+        assertFalse(OcrIndex(context).enabled())
         reopened.setEnabled(true)
         reopened.record(active, photos.last(), "stale") { true }
         assertTrue(reopened.search("stale", visible, 10).isEmpty())

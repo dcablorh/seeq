@@ -11,11 +11,12 @@ import android.net.ConnectivityManager
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.example.locallens.graph
+import com.example.locallens.search.SearchEngine
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -24,7 +25,9 @@ class OfflineOcrSmokeTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     check(context.packageName == "com.example.locallens.offlinereview")
     val graph = context.graph
-    check(!graph.ocr.enabled() && graph.gallery.listImages().isEmpty())
+    assertTrue("Bundled text search must be on for a fresh install", graph.ocr.enabled())
+    assertFalse("Visual model should not be installed", graph.models.isReady())
+    check(graph.gallery.listImages().isEmpty())
     val connectivity = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
     fun assertOffline() {
       assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON))
@@ -47,22 +50,22 @@ class OfflineOcrSmokeTest {
         requireNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
       } finally { bitmap.recycle() }
       assertEquals(1, resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null))
-      graph.ocr.setEnabled(true)
-      val work = OneTimeWorkRequestBuilder<OcrWorker>().build()
       val manager = WorkManager.getInstance(context)
-      manager.enqueue(work).result.get(15, TimeUnit.SECONDS)
+      IndexScheduler.scanText(context)
       val deadline = android.os.SystemClock.elapsedRealtime() + 90_000L
       while (true) {
-        val state = requireNotNull(manager.getWorkInfoById(work.id).get(5, TimeUnit.SECONDS)).state
-        if (state.isFinished) {
-          assertEquals(WorkInfo.State.SUCCEEDED, state)
-          break
-        }
+        val state = manager.getWorkInfosForUniqueWork(IndexScheduler.TEXT_NOW).get(5, TimeUnit.SECONDS)
+          .singleOrNull()?.state
+        if (state == WorkInfo.State.SUCCEEDED) break
+        check(state != WorkInfo.State.FAILED && state != WorkInfo.State.CANCELLED) { "OCR failed in $state" }
         check(android.os.SystemClock.elapsedRealtime() < deadline) { "OCR worker timed out in $state" }
         Thread.sleep(250)
       }
       val visible = graph.gallery.listImages().associateBy { it.id }
-      val hits = graph.ocr.search("marigold notebook", visible, 10)
+      val hits = runBlocking {
+        SearchEngine(graph.index, graph.ocr) { error("Offline text search started the visual model") }
+          .search("text: marigold notebook", topK = 10, accessible = visible, visualReady = false)
+      }
       assertEquals(listOf(ContentUris.parseId(uri)), hits.map { it.id })
       assertOffline()
     } finally {

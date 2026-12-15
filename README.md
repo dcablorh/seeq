@@ -19,7 +19,7 @@ with no internet connection.
 
 Download [`seeq-1.4-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.4/seeq-1.4-arm64.apk)
 from the [v1.4 release](https://github.com/dcablorh/seeq/releases/tag/v1.4). It includes the notebook redesign,
-opt-in offline text search, and new launcher artwork.
+built-in offline text search, and new launcher artwork.
 
 **Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
 32-bit ARM or x86 devices.
@@ -62,7 +62,9 @@ different key cannot replace it. Keep your existing install if you need its data
 
 - **Search by meaning.** Describe a scene or object instead of guessing the file name. Eligible short visual
   searches get extra photo context, and weaker matches are trimmed instead of filling the grid with 60 results.
-  The model stays on the phone. This is visual search, not OCR or exact text search inside photos.
+  The visual model stays on the phone after its one-time download.
+- **Find text in photos.** Search Latin-script words in screenshots and receipts as soon as Seeq indexes them.
+  The text recognizer ships in the APK and runs offline. Use `text: invoice 104` for an exact phrase search.
 - **Filter by dates.** Search for phrases such as `photos from August 5` or `in 2023`. An unquoted date filters
   by when the photo was taken; quoted text stays part of the search phrase.
 - **Review local photos in Clean up.** Find screenshots and photos of at least 8 MB. Use Keep or Clear to
@@ -73,8 +75,8 @@ different key cannot replace it. Keep your existing install if you need its data
 - **Get clear feedback.** Search and the keyboard's Search action submit immediately; typing still uses a short
   debounce. Onboarding, tabs, Search feedback and review actions share a motion style, with less motion when
   Android animations are off.
-- **Keep your photos on-device.** Search needs the one-time model download, then runs offline. Clean up reads
-  the photos Android allows the app to access; on Android 14+ that can be a selected subset.
+- **Keep your photos on-device.** Search and Clean up use the photos Android allows Seeq to access. On Android 14+,
+  that can be a selected subset.
 
 See [interaction details](docs/interaction-motion.md), [visual ranking](docs/search-quality.md), and
 [Clean up review](CLEANUP-REVIEW.md).
@@ -87,8 +89,8 @@ On the welcome screen, choose Search photos or Clean up. Seeq asks for photo acc
 
 | Choice | What happens |
 | --- | --- |
-| **Set up Search** | Downloads about 155 MB once. After initial photo indexing, Search works offline. |
-| **Use Clean up** | Starts local photo review without the Search download. You can set up Search later. |
+| **Search photos** | Starts indexing text on-device after you grant access. Add visual search later with a one-time 155 MB download. |
+| **Clean up** | Opens the local photo review flow. |
 
 ---
 
@@ -476,8 +478,8 @@ These are single-device, single-run figures, not a benchmark. Speed on other pho
   the screen. The foreground notification, the notification permission and the battery exemption prompt are the
   mitigations, and the much faster indexing makes the problem largely moot, but background behaviour of the current
   model has not been stress-tested across phones.
-- **Photos only; no OCR on main.** Videos are not indexed, and CLIP cannot reliably find words printed in a photo.
-- **Clean up is review-only.** The current queue never deletes files and is not an estimate of reclaimed storage.
+- **Photos only.** Videos are not indexed. Text recognition supports Latin script.
+- **Recycle Bin storage.** The bin shows selected file sizes. Space is reclaimed when Android completes permanent deletion.
 - **Brute-force search.** Exact and fast for tens of thousands of photos. A much larger library would want an
   approximate index.
 - **64-bit ARM only.** ONNX Runtime ships native code for every phone architecture, which made the first debug build
