@@ -17,9 +17,9 @@ with no internet connection.
 
 ## Download and install
 
-Download [`seeq-1.3-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.3/seeq-1.3-arm64.apk)
-from the [v1.3 release](https://github.com/dcablorh/seeq/releases/tag/v1.3). It includes the new launch and onboarding
-experience, a persistent Recycle Bin, and full-screen photo previews.
+Download [`seeq-1.4-arm64.apk`](https://github.com/dcablorh/seeq/releases/download/v1.4/seeq-1.4-arm64.apk)
+from the [v1.4 release](https://github.com/dcablorh/seeq/releases/tag/v1.4). It includes the notebook redesign,
+opt-in offline text search, and new launcher artwork.
 
 **Requirements:** Android 10 or newer and a 64-bit ARM (`arm64-v8a`) phone. The published APK does not support
 32-bit ARM or x86 devices.
