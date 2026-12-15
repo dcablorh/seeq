@@ -1,0 +1,40 @@
+name: Build Seeq 1.4 candidate
+on:
+  push:
+    branches: [review/v1.4-release-prep]
+    paths: [.github/workflows/build-v1.4-candidate.yml]
+permissions:
+  contents: read
+concurrency:
+  group: seeq-v1.4-candidate
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run JVM tests and build the ARM64 candidate
+        run: bash gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
+      - name: Record exact candidate provenance
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          mkdir -p candidate
+          cp "$apk" candidate/seeq-1.4-scratch-signed-arm64.apk
+          git rev-parse HEAD > candidate/source-commit.txt
+          (cd candidate && sha256sum seeq-1.4-scratch-signed-arm64.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seeq-v1.4-candidate-not-for-install
+          path: candidate/
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
