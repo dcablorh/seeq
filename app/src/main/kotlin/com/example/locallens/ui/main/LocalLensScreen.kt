@@ -1,5 +1,8 @@
 package com.example.locallens.ui.main
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -82,6 +85,11 @@ import com.example.locallens.data.uri
 import com.example.locallens.ui.BackgroundAccessPrompt
 import com.example.locallens.ui.PhotoPermissionScreen
 import com.example.locallens.ui.hasPhotoAccess
+import com.example.locallens.ui.theme.ActionBlue
+import com.example.locallens.ui.theme.ButtonShape
+import com.example.locallens.ui.theme.Canvas as NotebookPaper
+import com.example.locallens.ui.theme.Graphite
+import com.example.locallens.ui.theme.SkyTint
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.PillShape
 import com.example.locallens.ui.theme.EyebrowText
@@ -137,14 +145,14 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
         prefs.edit().putBoolean("onboarded", true).apply()
         onboarded = true
       },
-      modifier = modifier.background(Paper),
+      modifier = modifier.background(NotebookPaper),
     )
     return
   }
 
   Scaffold(
-    modifier = modifier.background(Paper),
-    containerColor = Paper,
+    modifier = modifier.background(NotebookPaper),
+    containerColor = NotebookPaper,
     topBar = { TopBar() },
     bottomBar = {
       if (hasAccess) WorkspaceTabs(showCleanup = showCleanup, onSelect = { selected ->
@@ -183,15 +191,20 @@ private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
   val view = LocalView.current
   Box(Modifier.fillMaxWidth().background(Paper).navigationBarsPadding(), contentAlignment = Alignment.Center) {
     Row(
-      Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).selectableGroup(),
+      Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+        .border(1.dp, Hairline, CardShape).clip(CardShape).padding(4.dp).selectableGroup(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       listOf(false to "Search", true to "Clean up").forEach { (isCleanup, label) ->
         val selected = showCleanup == isCleanup
-        val foreground = if (selected) Paper else Ink
+        val foreground = if (selected) ActionBlue else Graphite
+        val tabColor by animateColorAsState(
+          if (selected) SkyTint else Paper,
+          animationSpec = if (motionEnabled()) tween(180) else snap(), label = "Workspace selection",
+        )
         Row(
-          modifier = Modifier.weight(1f).heightIn(min = 52.dp).clip(PillShape)
-            .background(if (selected) Ink else Mist)
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(ButtonShape)
+            .background(tabColor)
             .selectable(selected = selected, role = Role.Tab, onClick = {
               if (!selected) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -226,8 +239,11 @@ private fun TopBar() {
   Row(
     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Text("seeq", style = MaterialTheme.typography.headlineSmall, color = Ink)
+    Text("On-device", color = ActionBlue, style = MaterialTheme.typography.labelMedium,
+      modifier = Modifier.background(SkyTint, PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
   }
 }
 
@@ -270,7 +286,7 @@ private fun ReadyContent(viewModel: MainViewModel) {
     PillSearchBar(
       value = search.query,
       onValueChange = viewModel::onQueryChange,
-      placeholder = "Search your photos",
+      placeholder = "A blue car at night…",
       onSearch = submit,
       focusRequester = searchFocus,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -283,7 +299,7 @@ private fun ReadyContent(viewModel: MainViewModel) {
         LinearProgressIndicator(
           progress = { progress.done.toFloat() / progress.total },
           modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-          color = Ink,
+          color = ActionBlue,
           trackColor = Mist,
         )
       }
@@ -307,7 +323,7 @@ private fun ReadyContent(viewModel: MainViewModel) {
           "Search interrupted", search.error.orEmpty(), "Try again", submit, error = true,
         )
         SearchSurface.Intro -> SearchFeedback(
-          "Find it by memory",
+          "Find a photo by what you remember" ,
           "Try a color, a place, or something in the frame. Search stays on this phone.",
           "Try “blue car at night”",
           { viewModel.onQueryChange("blue car at night"); submit() },
@@ -345,7 +361,7 @@ private fun SearchPending() {
       }
     }
     if (motionEnabled()) {
-      LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = Mist)
+      LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = ActionBlue, trackColor = Mist)
     }
   }
 }
@@ -356,7 +372,8 @@ private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRe
     records = results,
     modifier = Modifier.fillMaxSize(),
     header = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.background(Paper, CardShape).border(1.dp, Hairline, CardShape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Best matches", style = MaterialTheme.typography.titleMedium, color = Ink)
         CircularCarousel(photos = results.take(20), onPhotoClick = onPreview)
         Text("${results.size} results", style = MaterialTheme.typography.labelLarge, color = Ink)

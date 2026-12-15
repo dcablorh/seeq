@@ -51,6 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.locallens.data.PhotoRecord
 import com.example.locallens.data.uri
 import com.example.locallens.ui.theme.QuietButton
+import com.example.locallens.ui.theme.Canvas as NotebookPaper
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperMotion
@@ -98,7 +99,7 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    Surface(Modifier.fillMaxSize(), color = Paper, contentColor = Ink) {
+    Surface(Modifier.fillMaxSize(), color = NotebookPaper, contentColor = Ink) {
       Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(
           Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -106,7 +107,7 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            "Photo preview",
+            "Photo details",
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f).semantics { heading() },
           )

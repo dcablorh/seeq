@@ -1,6 +1,7 @@
 package com.example.locallens.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.locallens.ui.PhotoPermissionScreen
 import com.example.locallens.ui.theme.Ink
+import com.example.locallens.ui.theme.PeachNote
+import com.example.locallens.ui.theme.PillShape
+import com.example.locallens.ui.theme.EditorialNote
+import com.example.locallens.ui.theme.EyebrowText
+import com.example.locallens.ui.theme.Graphite
 import com.example.locallens.ui.theme.InkButton
 import com.example.locallens.ui.theme.MotionCue
 import com.example.locallens.ui.theme.PaperArrival
@@ -88,17 +94,17 @@ fun OnboardingFlow(
 @Composable
 private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
   BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    val heroHeight = (maxHeight * .51f).coerceIn(196.dp, 460.dp)
+    val heroHeight = (maxHeight * .35f).coerceIn(180.dp, 300.dp)
     val titleSize = if (maxWidth < 370.dp) 37.sp else 44.sp
     Column(Modifier.widthIn(max = 540.dp).fillMaxSize()) {
       Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-        WelcomeArtwork(heroHeight)
         Column(
           modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 23.dp, bottom = 14.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          EyebrowText("SEEQ / PRIVATE PHOTO LIBRARY", Modifier.background(PeachNote, PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
           Text(
-            "That photo.\nYou know the one.",
+            "Find the photo\nyou remember.",
             style = MaterialTheme.typography.headlineLarge.copy(
               fontSize = titleSize, lineHeight = titleSize * 1.02f, letterSpacing = (-1.6).sp,
             ),
@@ -106,10 +112,11 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
             modifier = Modifier.semantics { heading() },
           )
           Text(
-            "Find photos by what you remember. Clear the screenshots and large photos you’re done with.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = Ink.copy(alpha = .74f),
+            "The blue car. The beach at dusk. Start with what you remember.",
+            style = EditorialNote,
+            color = Graphite,
           )
+          WelcomeArtwork(heroHeight)
         }
       }
       Column(

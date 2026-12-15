@@ -1,0 +1,44 @@
+name: Verify notebook design
+on:
+  push:
+    branches: [review/offline-hybrid-search]
+permissions:
+  contents: read
+concurrency:
+  group: seeq-notebook-design-review
+  cancel-in-progress: true
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile, build, and run JVM tests
+        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest -PseeqNotebookReview=true --console=plain
+      - name: Name and checksum the review APK
+        run: |
+          mkdir review-artifact
+          cp app/build/outputs/apk/debug/app-debug.apk review-artifact/seeq-notebook-review.apk
+          cd review-artifact
+          sha256sum seeq-notebook-review.apk > sha256.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: seeq-notebook-review-debug
+          path: review-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seeq-offline-unit-test-report
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 5

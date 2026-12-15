@@ -20,6 +20,12 @@ android {
   }
 
   buildTypes {
+    debug {
+      if (providers.gradleProperty("seeqNotebookReview").orNull == "true") {
+        applicationIdSuffix = ".notebookreview"
+        versionNameSuffix = "-notebook-review"
+      }
+    }
     release {
       // Signed with the local debug key so the APK installs on a phone. Fine for sideloading, not for the Play Store.
       signingConfig = signingConfigs.getByName("debug")

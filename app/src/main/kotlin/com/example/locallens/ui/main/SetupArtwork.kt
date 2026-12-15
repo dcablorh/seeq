@@ -7,8 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,26 +30,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.locallens.R
+import com.example.locallens.ui.theme.ActionBlue
+import com.example.locallens.ui.theme.CardShape
+import com.example.locallens.ui.theme.Hairline
+import com.example.locallens.ui.theme.HighlightYellow
 import com.example.locallens.ui.theme.Ink
+import com.example.locallens.ui.theme.PeachNote
+import com.example.locallens.ui.theme.SkyTint
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperMotion
-import com.example.locallens.ui.theme.PillShape
 import com.example.locallens.ui.theme.motionEnabled
 
 @Composable
@@ -57,66 +59,61 @@ internal fun WelcomeArtwork(height: Dp) {
   val motion = motionEnabled()
   var focused by remember { mutableStateOf(!motion) }
   LaunchedEffect(Unit) { focused = true }
-  val progress by animateFloatAsState(if (focused) 1f else 0f, PaperMotion.settle, label = "Photo focus")
-
-  Box(Modifier.fillMaxWidth().height(height).clipToBounds().background(Ink)) {
-    Image(
-      painterResource(R.drawable.welcome_umbrella),
-      contentDescription = "A white umbrella crossing a wet street",
-      contentScale = ContentScale.Crop,
-      modifier = Modifier.fillMaxSize().graphicsLayer {
-        val focus = if (motion) progress else if (focused) 1f else 0f
-        scaleX = 1f + .1f * focus
-        scaleY = scaleX
-      },
-    )
-    Box(
-      Modifier.fillMaxSize().background(
-        Brush.verticalGradient(
-          0f to Color.Black.copy(alpha = .67f),
-          .34f to Color.Transparent,
-          .66f to Color.Transparent,
-          1f to Color.Black.copy(alpha = .66f),
-        ),
-      ),
-    )
-    Text(
-      "seeq",
-      color = Paper,
-      style = MaterialTheme.typography.headlineSmall,
-      modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 24.dp, vertical = 16.dp),
-    )
+  val progress by animateFloatAsState(if (focused) 1f else 0f, PaperMotion.settle, label = "Photo card focus")
+  Box(
+    Modifier.fillMaxWidth().height(height).clip(CardShape).background(SkyTint)
+      .border(1.dp, Hairline, CardShape),
+  ) {
     Canvas(Modifier.fillMaxSize()) {
       val focus = if (motion) progress else if (focused) 1f else 0f
-      val cropHeight = maxOf(size.height, size.width * 1.5f) * (1f + .1f * focus)
-      val center = Offset(size.width * .5f, size.height * .5f - cropHeight * .071f)
-      val half = size.width * (.23f - .081f * focus)
-      val tip = 12.dp.toPx().coerceAtMost(half / 2)
-      for (horizontal in listOf(-1, 1)) {
-        for (vertical in listOf(-1, 1)) {
-          val corner = center + Offset(horizontal * half, vertical * half)
-          val ink = Paper.copy(alpha = .38f + .57f * focus)
-          drawLine(ink, corner, corner - Offset(horizontal * tip, 0f), 1.6.dp.toPx(), StrokeCap.Round)
-          drawLine(ink, corner, corner - Offset(0f, vertical * tip), 1.6.dp.toPx(), StrokeCap.Round)
+      val w = size.width
+      val h = size.height
+      val center = Offset(w * .50f, h * .40f)
+      val side = minOf(w * .33f, h * .56f)
+      val radius = CornerRadius(8.dp.toPx())
+      val border = Stroke(1.35.dp.toPx())
+      fun card(color: Color, offset: Offset, rotation: Float) {
+        rotate(rotation, offset + Offset(side * .5f, side * .5f)) {
+          drawRoundRect(color, offset, Size(side, side), radius)
+          drawRoundRect(Ink, offset, Size(side, side), radius, style = border)
         }
       }
+      card(HighlightYellow, center - Offset(side * 1.04f, side * .43f), -15f + 5f * focus)
+      card(PeachNote, center - Offset(side * -.07f, side * .39f), 13f - 4f * focus)
+      val front = center - Offset(side * .5f, side * (.47f + .06f * focus))
+      card(Paper, front, 0f)
+      val margin = side * .10f
+      val picture = front + Offset(margin, margin)
+      val width = side - 2 * margin
+      val pictureHeight = side * .65f
+      drawRoundRect(SkyTint, picture, Size(width, pictureHeight), CornerRadius(4.dp.toPx()))
+      drawCircle(HighlightYellow, side * .096f, picture + Offset(width * .69f, pictureHeight * .28f))
+      val ridge = androidx.compose.ui.graphics.Path().apply {
+        moveTo(picture.x, picture.y + pictureHeight)
+        lineTo(picture.x + width * .28f, picture.y + pictureHeight * .31f)
+        lineTo(picture.x + width * .56f, picture.y + pictureHeight * .78f)
+        lineTo(picture.x + width * .74f, picture.y + pictureHeight * .56f)
+        lineTo(picture.x + width, picture.y + pictureHeight)
+        close()
+      }
+      drawPath(ridge, ActionBlue)
+      val lens = center + Offset(side * .64f, side * .48f)
+      drawCircle(Paper, side * .19f, lens)
+      drawCircle(ActionBlue, side * .19f, lens, style = Stroke(2.5.dp.toPx()))
+      drawLine(ActionBlue, lens + Offset(side * .13f, side * .13f),
+        lens + Offset(side * .30f, side * .30f), 3.dp.toPx(), StrokeCap.Round)
     }
     Row(
-      modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 18.dp)
-        .clip(PillShape).background(Paper).clickable(
-          role = Role.Button,
-          onClickLabel = if (focused) "Widen sample photo" else "Focus on sample photo",
-        ) { focused = !focused }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+      modifier = Modifier.align(Alignment.BottomCenter)
+        .padding(horizontal = 12.dp, vertical = 12.dp)
+        .clip(CardShape).background(Paper)
+        .border(1.dp, Hairline, CardShape)
+        .clickable(role = Role.Button,
+          onClickLabel = if (focused) "Reset the sample photo cards" else "Bring the sample photo forward",
+        ) { focused = !focused }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-      Canvas(Modifier.size(16.dp)) {
-        val lens = Offset(size.width * .40f, size.height * .40f)
-        drawCircle(Ink, size.width * .28f, lens, style = Stroke(1.5.dp.toPx()))
-        drawLine(Ink, Offset(size.width * .63f, size.height * .63f),
-          Offset(size.width * .86f, size.height * .86f), 1.5.dp.toPx(), StrokeCap.Round)
-      }
-      Text("white umbrella in the rain", style = MaterialTheme.typography.labelLarge, color = Ink)
+      Text("Try the finder", style = MaterialTheme.typography.labelLarge, color = ActionBlue)
     }
   }
 }
