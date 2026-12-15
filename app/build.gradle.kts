@@ -20,6 +20,13 @@ android {
   }
 
   buildTypes {
+    debug {
+      // A test install must never replace or require uninstalling the public app.
+      if (providers.gradleProperty("seeqOfflineReview").orNull == "true") {
+        applicationIdSuffix = ".offlinereview"
+        versionNameSuffix = "-offline-review"
+      }
+    }
     release {
       // Signed with the local debug key so the APK installs on a phone. Fine for sideloading, not for the Play Store.
       signingConfig = signingConfigs.getByName("debug")
