@@ -29,6 +29,14 @@ class SearchEngine(
     raw: String, topK: Int = 60, accessible: Map<Long, PhotoRecord>? = null, visualReady: Boolean = true,
   ): List<PhotoRecord> {
     if (topK <= 0) return emptyList()
+    val receipt = parseReceiptQuery(raw)
+    if (receipt != null) {
+      if (ocr?.enabled() != true) error("Turn on Text in photos to search printed transaction amounts")
+      if (accessible == null) return emptyList()
+      // Receipt dates are read from the image, not MediaStore's capture date. Never
+      // fill missing financial fields with CLIP similarities or unrelated numbers.
+      return withContext(Dispatchers.IO) { ocr.searchReceipts(receipt, accessible, topK) }
+    }
     val trimmed = raw.trim()
     val parsed = if (trimmed.startsWith("text:", ignoreCase = true) && quotedSpans(trimmed).isEmpty()) {
       ParsedQuery(trimmed)
@@ -38,6 +46,29 @@ class SearchEngine(
     if (parsed.text.isBlank()) {
       if (!parsed.hasDateFilter) return emptyList()
       return (accessible?.values?.filter(accept) ?: index.filter(accept)).sortedByDescending { it.takenMs }.take(topK)
+    }
+
+    val compound = parseCompound(parsed.text)
+    if (compound != null) {
+      // Do not substitute visual-only matches for mandatory OCR evidence.
+      if (ocr?.enabled() != true) error("Turn on Text in photos for quoted search conditions")
+      if (accessible == null) return emptyList()
+      val scope = accessible.filterValues(accept)
+      if (scope.isEmpty()) return emptyList()
+      val matched = withContext(Dispatchers.IO) {
+        intersectLiteralMatches(compound.phrases.map { phrase ->
+          // Search the current scope before limiting: a relevant result may be old.
+          ocr.search(phrase, scope, scope.size)
+        })
+      }
+      if (compound.visual.isBlank()) return matched.take(topK)
+      if (!visualReady) error("Set up visual search to combine a description with printed words")
+      if (matched.isEmpty()) return emptyList()
+      val ids = matched.mapTo(HashSet()) { it.id }
+      val model = embedder()
+      val vector = visualQueryVector(compound.visual, model::embedText)
+      return strongestVisualMatches(index.search(vector, topK) { it.id in ids })
+        .mapNotNull { scope[it.record.id] }
     }
 
     val strict = OcrWords.strict(parsed.text)
