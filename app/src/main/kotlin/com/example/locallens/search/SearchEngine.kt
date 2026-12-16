@@ -40,6 +40,29 @@ class SearchEngine(
       return (accessible?.values?.filter(accept) ?: index.filter(accept)).sortedByDescending { it.takenMs }.take(topK)
     }
 
+    val compound = parseCompound(parsed.text)
+    if (compound != null) {
+      // Do not substitute visual-only matches for mandatory OCR evidence.
+      if (ocr?.enabled() != true) error("Turn on Text in photos for quoted search conditions")
+      if (accessible == null) return emptyList()
+      val scope = accessible.filterValues(accept)
+      if (scope.isEmpty()) return emptyList()
+      val matched = withContext(Dispatchers.IO) {
+        intersectLiteralMatches(compound.phrases.map { phrase ->
+          // Search the current scope before limiting: a relevant result may be old.
+          ocr.search(phrase, scope, scope.size)
+        })
+      }
+      if (compound.visual.isBlank()) return matched.take(topK)
+      if (!visualReady) error("Set up visual search to combine a description with printed words")
+      if (matched.isEmpty()) return emptyList()
+      val ids = matched.mapTo(HashSet()) { it.id }
+      val model = embedder()
+      val vector = visualQueryVector(compound.visual, model::embedText)
+      return strongestVisualMatches(index.search(vector, topK) { it.id in ids })
+        .mapNotNull { scope[it.record.id] }
+    }
+
     val strict = OcrWords.strict(parsed.text)
     if (strict && ocr?.enabled() != true) {
       error("Turn on Text in photos to search for printed words")
