@@ -29,6 +29,14 @@ class SearchEngine(
     raw: String, topK: Int = 60, accessible: Map<Long, PhotoRecord>? = null, visualReady: Boolean = true,
   ): List<PhotoRecord> {
     if (topK <= 0) return emptyList()
+    val receipt = parseReceiptQuery(raw)
+    if (receipt != null) {
+      if (ocr?.enabled() != true) error("Turn on Text in photos to search printed transaction amounts")
+      if (accessible == null) return emptyList()
+      // Receipt dates are read from the image, not MediaStore's capture date. Never
+      // fill missing financial fields with CLIP similarities or unrelated numbers.
+      return withContext(Dispatchers.IO) { ocr.searchReceipts(receipt, accessible, topK) }
+    }
     val trimmed = raw.trim()
     val parsed = if (trimmed.startsWith("text:", ignoreCase = true) && quotedSpans(trimmed).isEmpty()) {
       ParsedQuery(trimmed)

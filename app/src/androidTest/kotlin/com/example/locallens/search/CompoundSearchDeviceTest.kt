@@ -45,6 +45,13 @@ class CompoundSearchDeviceTest {
       assertEquals(listOf(2L), engine.search("a flowchart with \"algorithm\"", accessible = visible).map { it.id })
       assertEquals(listOf(1L), engine.search("\"algorithm\" and \"complexity\"", accessible = visible, visualReady = false).map { it.id })
       assertTrue(engine.search("\"algorithm\" and \"complexity\"", accessible = visible - 1L).isEmpty())
+      // Capture timestamps in these fixtures are not in November. Only printed fields count.
+      ocr.record(token, records[0], "MoMo receipt\nAmount: GHS 600\nTransaction Date: 15/11/2026") { true }
+      ocr.record(token, records[1], "MoMo receipt\nAmount: GHS 200\nBalance: GHS 800\nTransaction Date: 15/11/2026") { true }
+      ocr.record(token, records[2], "MoMo receipt\nAmount: GHS 900\nTransaction Date: 15/12/2026") { true }
+      val query = "MoMo receipts above 500 cedis from November 2026"
+      assertEquals(listOf(1L), engine.search(query, accessible = visible, visualReady = false).map { it.id })
+      assertTrue(engine.search(query, accessible = visible - 1L, visualReady = false).isEmpty())
     } finally {
       ocr.setEnabled(false)
       target.deleteSharedPreferences(name)
