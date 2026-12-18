@@ -1,0 +1,38 @@
+name: Publish verified Android preview
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful design-review build number (run ID)
+        required: true
+      version:
+        description: App version (for example 1.5)
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Verify build and publish preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          sha=$(jq -er 'select(.conclusion=="success" and .path==".github/workflows/notebook-design-review.yml" and .event=="push" and .head_branch=="review/notebook-design") | .head_sha' <<< "$run")
+          gh run download "$RUN_ID" -n seeq-notebook-review-debug
+          sha256sum --check sha256.txt
+          actual=$(apkanalyzer manifest version-name seeq-notebook-review.apk)
+          test "$actual" = "$VERSION-notebook-review"
+          name="seeq-$VERSION-review-arm64.apk"
+          mv seeq-notebook-review.apk "$name"
+          gh release create "v$VERSION-review" "$name" --target "$sha" --prerelease --latest=false \
+            --title "Seeq $VERSION preview for Android" \
+            --notes "Install this ARM64 APK on Android 10 or newer. It installs alongside stable Seeq. The Android build and JVM tests passed. SHA-256: $(sha256sum "$name" | cut -d' ' -f1)"
