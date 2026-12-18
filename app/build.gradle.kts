@@ -1,7 +1,57 @@
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+}
+
+val clipRevision = "6b7c523703ae26e39be4b03774966f8571c7f523"
+val clipModels = mapOf(
+  "vision" to "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+  "text" to "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+)
+val clipAssets = layout.buildDirectory.dir("generated/clipAssets")
+val prepareClipAssets = tasks.register("prepareClipAssets") {
+  inputs.property("revision", clipRevision)
+  inputs.property("modelHashes", clipModels)
+  outputs.dir(clipAssets)
+  doLast {
+    val directory = clipAssets.get().dir("clip").asFile
+    directory.mkdirs()
+    fun sha256(file: File): String {
+      val digest = MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+          val count = input.read(buffer)
+          if (count < 0) break
+          digest.update(buffer, 0, count)
+        }
+      }
+      return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+    for ((tower, hash) in clipModels) {
+      val target = directory.resolve("clip-vit-b32-$tower-q8.onnx")
+      if (target.isFile && sha256(target) == hash) continue
+      check(!gradle.startParameter.isOffline) { "Run :app:prepareClipAssets online once to cache the visual model." }
+      val part = directory.resolve("${target.name}.part")
+      try {
+        val source = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/$clipRevision/onnx/${tower}_model_quantized.onnx"
+        val connection = URI(source).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        check(sha256(part) == hash) { "Checksum mismatch for ${target.name}" }
+        Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      } finally {
+        part.delete()
+      }
+    }
+  }
 }
 
 android {
@@ -48,6 +98,7 @@ android {
     buildConfig = false
     shaders = false
   }
+  sourceSets.getByName("main").assets.srcDir(clipAssets)
 
   packaging {
     resources {
@@ -55,6 +106,8 @@ android {
     }
   }
 }
+
+tasks.named("preBuild") { dependsOn(prepareClipAssets) }
 
 kotlin {
   jvmToolchain(17)
