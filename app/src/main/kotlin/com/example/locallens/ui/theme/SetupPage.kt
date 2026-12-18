@@ -32,7 +32,7 @@ internal fun SetupPage(
   actions: @Composable ColumnScope.() -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Box(modifier.fillMaxSize().background(Canvas), contentAlignment = Alignment.TopCenter) {
+  Box(modifier.fillMaxSize().paperGrid(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 540.dp).fillMaxSize()) {
       if (onBack != null) {
         Row(
@@ -56,7 +56,11 @@ internal fun SetupPage(
           color = Ink,
           modifier = Modifier.semantics { heading() },
         )
-        content()
+        Column(
+          Modifier.fillMaxWidth().glass().padding(20.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
       }
       Column(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp),

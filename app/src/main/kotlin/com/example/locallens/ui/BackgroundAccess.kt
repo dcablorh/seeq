@@ -69,7 +69,7 @@ fun BackgroundAccessPrompt(modifier: Modifier = Modifier) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     EyebrowText("Keep indexing in the background")
     Text(
-      "Your phone may pause seeq when you leave it. Allow these so indexing keeps going with the app closed.",
+      "Allow Seeq to keep organizing photos when you leave the app.",
       color = Ink,
     )
     if (!notifications) {
@@ -81,7 +81,7 @@ fun BackgroundAccessPrompt(modifier: Modifier = Modifier) {
       )
     }
     if (!battery) {
-      InkButton("Allow background running", onClick = { requestIgnoreBatteryOptimizations(context) })
+      InkButton("Allow background activity", onClick = { requestIgnoreBatteryOptimizations(context) })
     }
     GhostLink("App settings", onClick = { openAppSettings(context) })
   }

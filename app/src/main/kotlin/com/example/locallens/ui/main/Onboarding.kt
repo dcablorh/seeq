@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.example.locallens.ui.theme.glass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -86,7 +87,8 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
           modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 23.dp, bottom = 14.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          EyebrowText("SEEQ / PRIVATE PHOTO LIBRARY", Modifier.background(PeachNote, PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
+          WelcomeArtwork(heroHeight)
+          EyebrowText("Seeq", Modifier.glass(PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
           Text(
             "Find the photo\nyou remember.",
             style = MaterialTheme.typography.headlineLarge.copy(
@@ -96,11 +98,11 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
             modifier = Modifier.semantics { heading() },
           )
           Text(
-            "The blue car. The beach at dusk. Start with what you remember.",
+            "A scene, a receipt, a line of text. Find it on your phone.",
             style = EditorialNote,
             color = Graphite,
           )
-          WelcomeArtwork(heroHeight)
+
         }
       }
       Column(

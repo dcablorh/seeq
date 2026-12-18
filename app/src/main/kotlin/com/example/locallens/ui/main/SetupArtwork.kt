@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.locallens.R
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,65 +62,16 @@ import com.example.locallens.ui.theme.motionEnabled
 @Composable
 internal fun WelcomeArtwork(height: Dp) {
   val motion = motionEnabled()
-  var focused by remember { mutableStateOf(!motion) }
-  LaunchedEffect(Unit) { focused = true }
-  val progress by animateFloatAsState(if (focused) 1f else 0f, PaperMotion.settle, label = "Photo card focus")
-  Box(
-    Modifier.fillMaxWidth().height(height).clip(CardShape).background(SkyTint)
-      .border(1.dp, Hairline, CardShape),
-  ) {
-    Canvas(Modifier.fillMaxSize()) {
-      val focus = if (motion) progress else if (focused) 1f else 0f
-      val w = size.width
-      val h = size.height
-      val center = Offset(w * .50f, h * .40f)
-      val side = minOf(w * .33f, h * .56f)
-      val radius = CornerRadius(8.dp.toPx())
-      val border = Stroke(1.35.dp.toPx())
-      fun card(color: Color, offset: Offset, rotation: Float) {
-        rotate(rotation, offset + Offset(side * .5f, side * .5f)) {
-          drawRoundRect(color, offset, Size(side, side), radius)
-          drawRoundRect(Ink, offset, Size(side, side), radius, style = border)
-        }
-      }
-      card(HighlightYellow, center - Offset(side * 1.04f, side * .43f), -15f + 5f * focus)
-      card(PeachNote, center - Offset(side * -.07f, side * .39f), 13f - 4f * focus)
-      val front = center - Offset(side * .5f, side * (.47f + .06f * focus))
-      card(Paper, front, 0f)
-      val margin = side * .10f
-      val picture = front + Offset(margin, margin)
-      val width = side - 2 * margin
-      val pictureHeight = side * .65f
-      drawRoundRect(SkyTint, picture, Size(width, pictureHeight), CornerRadius(4.dp.toPx()))
-      drawCircle(HighlightYellow, side * .096f, picture + Offset(width * .69f, pictureHeight * .28f))
-      val ridge = androidx.compose.ui.graphics.Path().apply {
-        moveTo(picture.x, picture.y + pictureHeight)
-        lineTo(picture.x + width * .28f, picture.y + pictureHeight * .31f)
-        lineTo(picture.x + width * .56f, picture.y + pictureHeight * .78f)
-        lineTo(picture.x + width * .74f, picture.y + pictureHeight * .56f)
-        lineTo(picture.x + width, picture.y + pictureHeight)
-        close()
-      }
-      drawPath(ridge, ActionBlue)
-      val lens = center + Offset(side * .64f, side * .48f)
-      drawCircle(Paper, side * .19f, lens)
-      drawCircle(ActionBlue, side * .19f, lens, style = Stroke(2.5.dp.toPx()))
-      drawLine(ActionBlue, lens + Offset(side * .13f, side * .13f),
-        lens + Offset(side * .30f, side * .30f), 3.dp.toPx(), StrokeCap.Round)
-    }
-    Row(
-      modifier = Modifier.align(Alignment.BottomCenter)
-        .padding(horizontal = 12.dp, vertical = 12.dp)
-        .clip(CardShape).background(Paper)
-        .border(1.dp, Hairline, CardShape)
-        .clickable(role = Role.Button,
-          onClickLabel = if (focused) "Reset the sample photo cards" else "Bring the sample photo forward",
-        ) { focused = !focused }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text("Try the finder", style = MaterialTheme.typography.labelLarge, color = ActionBlue)
-    }
-  }
+  var visible by remember { mutableStateOf(!motion) }
+  LaunchedEffect(Unit) { visible = true }
+  val scale by animateFloatAsState(if (visible) 1f else 1.06f, PaperMotion.settle, label = "Aperture arrival")
+  Image(
+    painter = painterResource(R.drawable.glass_aperture),
+    contentDescription = null,
+    contentScale = ContentScale.Crop,
+    modifier = Modifier.fillMaxWidth().height(height).clip(CardShape)
+      .border(1.dp, Hairline, CardShape).graphicsLayer { scaleX = scale; scaleY = scale },
+  )
 }
 
 @Composable
@@ -134,7 +90,7 @@ internal fun SearchPreparation(fraction: Float?, active: Boolean) {
   val background = Ink.copy(alpha = .12f)
   Box(
     Modifier.fillMaxWidth().height(150.dp),
-    contentAlignment = Alignment.CenterStart,
+    contentAlignment = Alignment.Center,
   ) {
     Canvas(Modifier.size(132.dp).semantics {
       if (active) {
@@ -152,7 +108,7 @@ internal fun SearchPreparation(fraction: Float?, active: Boolean) {
       val bounds = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
       drawArc(background, -90f, 360f, false, topLeft = Offset(inset, inset), size = bounds, style = stroke)
       if (sweep > 0f) {
-        drawArc(Ink, -90f + (rotation?.value ?: 0f), sweep, false,
+        drawArc(ActionBlue, -90f + (rotation?.value ?: 0f), sweep, false,
           topLeft = Offset(inset, inset), size = bounds, style = stroke)
       }
       val cornerDistance = 22.dp.toPx()
@@ -164,7 +120,7 @@ internal fun SearchPreparation(fraction: Float?, active: Boolean) {
           drawLine(Ink, corner, corner - Offset(0f, vertical * tip), 2.dp.toPx(), StrokeCap.Round)
         }
       }
-      drawCircle(Ink, radius = 9.dp.toPx(), style = stroke)
+      drawCircle(ActionBlue, radius = 9.dp.toPx(), style = stroke)
     }
   }
 }
