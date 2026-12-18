@@ -29,7 +29,7 @@ jobs:
           sha=$(jq -er 'select(.conclusion=="success" and .path==".github/workflows/notebook-design-review.yml" and .event=="push" and .head_branch=="review/notebook-design") | .head_sha' <<< "$run")
           gh run download "$RUN_ID" -n seeq-notebook-review-debug
           sha256sum --check sha256.txt
-          actual=$(apkanalyzer manifest version-name seeq-notebook-review.apk)
+          actual=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name seeq-notebook-review.apk)
           test "$actual" = "$VERSION-notebook-review"
           name="seeq-$VERSION-review-arm64.apk"
           mv seeq-notebook-review.apk "$name"
