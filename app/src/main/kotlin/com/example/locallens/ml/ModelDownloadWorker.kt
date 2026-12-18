@@ -12,8 +12,7 @@ import com.example.locallens.index.IndexScheduler
 import java.io.IOException
 
 /**
- * Downloads the model as a foreground job, so it keeps going when the app is closed. A dropped connection is
- * retried and resumes from the partial file.
+ * Copies model assets from the installed APK into app-private storage.
  */
 class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -24,7 +23,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     setForeground(notification.foregroundInfo(indeterminate = true))
     var lastPercent = -1
     try {
-      models.download { done, total ->
+      models.install { done, total ->
         val percent = if (total > 0) (done * 100 / total).toInt() else -1
         if (percent != lastPercent) {
           lastPercent = percent
@@ -32,8 +31,6 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
           notification.update(current = percent.coerceAtLeast(0), indeterminate = percent < 0)
         }
       }
-    } catch (e: HttpStatusException) {
-      return Result.failure(errorData(e))
     } catch (e: IOException) {
       return if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure(errorData(e))
     }
@@ -52,7 +49,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
   )
 
   companion object {
-    const val UNIQUE_NAME = "model-download"
+    const val UNIQUE_NAME = "install-bundled-visual-model"
     const val KEY_PERCENT = "percent"
     const val KEY_ERROR = "error"
     private const val CHANNEL = "model-download"

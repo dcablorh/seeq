@@ -78,14 +78,13 @@ private fun ModelSetup(
         }
       }
       is ModelState.Failed -> {
-        Text("Check your connection and try again. You can still use Clean up.", style = body, color = Ink, modifier = status)
+        Text("Check that your device has free storage and try again. You can still use Clean up.", style = body, color = Ink, modifier = status)
       }
       ModelState.Ready -> Text("Opening your photo library.", style = body, modifier = status)
       ModelState.Missing -> {
-        Text("A one-time download of about 155 MB lets you find photos by description, even offline.", style = body, color = Ink)
-        if (onOpenText != null) Text("Or index Latin-script text locally without downloading the visual model. You can clear the text index anytime.", style = body, color = Ink)
+        Text("Seeq includes the visual model and sets it up on this device. Photo search works offline.", style = body, color = Ink)
+        if (onOpenText != null) Text("You can also search Latin-script text locally and clear the text index anytime.", style = body, color = Ink)
         SearchPreparation(fraction = null, active = false)
-        Text("Use Wi-Fi if available.", style = body, color = Ink.copy(alpha = .72f))
       }
     }
   }

@@ -32,7 +32,7 @@ val Context.graph: AppGraph
 
 /** Shared app singletons: model files, the vector index, the embedder and indexing progress. */
 class AppGraph(private val context: Context) {
-  val models = ModelManager(File(context.filesDir, "models"))
+  val models = ModelManager(File(context.filesDir, "models"), context.assets)
   val gallery = MediaStoreSource(context.contentResolver)
   val ocr: OcrIndex by lazy { OcrIndex(context) }
 

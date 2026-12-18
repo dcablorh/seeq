@@ -59,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   init {
     observeDownload()
+    if (!graph.models.isReady()) downloadModel()
     viewModelScope.launch {
       WorkManager.getInstance(application).getWorkInfosForUniqueWorkFlow(IndexScheduler.TEXT_NOW)
         .map { history -> history.any { !it.state.isFinished } }.distinctUntilChanged()
@@ -133,7 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun startIndexing() {
-    // A running job keeps going; only start (or restart a stalled one) when nothing is indexing in this process.
+    // An existing job keeps its checkpoint and retry schedule.
     if (_model.value == ModelState.Ready && !graph.progress.value.running) IndexScheduler.runNow(getApplication())
   }
 
@@ -146,7 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     IndexScheduler.downloadModel(getApplication())
   }
 
-  /** The download runs in a background worker; this just mirrors its state, so it survives leaving the app. */
+  /** Mirrors the background model setup state across activity restarts. */
   private fun observeDownload() {
     viewModelScope.launch {
       WorkManager.getInstance(getApplication<Application>())
@@ -163,7 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               ModelState.Downloading(if (percent >= 0) percent / 100f else null)
             }
             WorkInfo.State.FAILED ->
-              ModelState.Failed(info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "Download failed")
+              ModelState.Failed(info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "Visual model setup failed")
             WorkInfo.State.CANCELLED, WorkInfo.State.SUCCEEDED -> ModelState.Missing
           }
         }
