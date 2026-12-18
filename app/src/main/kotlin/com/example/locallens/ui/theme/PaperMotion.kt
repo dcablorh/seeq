@@ -1,7 +1,7 @@
 package com.example.locallens.ui.theme
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,9 +18,9 @@ import androidx.compose.ui.unit.Dp
 
 internal object PaperMotion {
   const val PaneMs = 210
-  const val CardMs = 175
-  val arrive get() = tween<Float>(PaneMs, easing = FastOutSlowInEasing)
-  val settle get() = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+  const val CardMs = 220
+  val arrive get() = tween<Float>(PaneMs, easing = CubicBezierEasing(.19f, 1f, .22f, 1f))
+  val settle get() = spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
 }
 
 @Composable
@@ -44,7 +44,7 @@ internal fun PaperArrival(
   val arrival = remember(transitionKey, cue) { Animatable(if (enabled) 0f else 1f) }
   val distance = with(LocalDensity.current) { travel.toPx() }
   LaunchedEffect(arrival, enabled) {
-    if (enabled) arrival.animateTo(1f, tween(cue.durationMs, easing = FastOutSlowInEasing)) else arrival.snapTo(1f)
+    if (enabled) arrival.animateTo(1f, tween(cue.durationMs, easing = CubicBezierEasing(.19f, 1f, .22f, 1f))) else arrival.snapTo(1f)
   }
   Box(modifier.graphicsLayer {
     val pose = paperPose(cue, arrival.value, enabled)

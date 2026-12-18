@@ -4,9 +4,9 @@ import kotlin.math.sin
 
 /** Small role-based motion grammar: orient, guide attention, and acknowledge real completion. */
 internal enum class MotionCue(val durationMs: Int, val entryScale: Float, val entryAlpha: Float) {
-  Navigate(190, 0.994f, 0.82f),
-  Focus(200, 0.982f, 0.78f),
-  Receipt(235, 0.94f, 0.81f),
+  Navigate(310, 0.994f, 0.82f),
+  Focus(285, 0.982f, 0.78f),
+  Receipt(380, 0.94f, 0.81f),
 }
 
 internal data class PaperPose(val travelFraction: Float, val scale: Float, val alpha: Float)
