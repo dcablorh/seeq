@@ -4,7 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.example.locallens.search.OcrWords
+import com.example.locallens.search.ReceiptQuery
+import com.example.locallens.search.extractReceiptFields
 import java.io.File
+import java.time.LocalDate
 
 /** App-private Latin OCR, enabled by default. Text is indexed locally and excluded from backup. */
 class OcrIndex(context: Context) {
@@ -37,6 +40,7 @@ class OcrIndex(context: Context) {
     it.execSQL("CREATE TABLE IF NOT EXISTS photo_revision(media_id INTEGER PRIMARY KEY, changed_ms INTEGER NOT NULL)")
     it.execSQL("""CREATE VIRTUAL TABLE IF NOT EXISTS photo_words USING fts4(words, tokenize=unicode61 "remove_diacritics=0")""")
     it.execSQL("CREATE TABLE IF NOT EXISTS photo_failure(media_id INTEGER PRIMARY KEY, changed_ms INTEGER NOT NULL)")
+    it.execSQL("CREATE TABLE IF NOT EXISTS photo_receipt(media_id INTEGER PRIMARY KEY, amount INTEGER, printed_day INTEGER)")
     open = it
   }
 
@@ -44,11 +48,17 @@ class OcrIndex(context: Context) {
     if (session() != token) return emptyList()
     val database = db()
     val completed = HashMap<Long, Long>()
+    val needsReceiptScan = HashSet<Long>()
     database.rawQuery(
-      "SELECT media_id, changed_ms FROM photo_revision UNION ALL SELECT media_id, changed_ms FROM photo_failure",
+      "SELECT r.media_id, r.changed_ms, p.media_id FROM photo_revision r " +
+        "LEFT JOIN photo_receipt p ON p.media_id=r.media_id UNION ALL SELECT media_id, changed_ms, media_id FROM photo_failure",
       null,
     ).use { cursor ->
-      while (cursor.moveToNext()) completed[cursor.getLong(0)] = cursor.getLong(1)
+      while (cursor.moveToNext()) {
+        val id = cursor.getLong(0)
+        completed[id] = cursor.getLong(1)
+        if (cursor.isNull(2)) needsReceiptScan += id
+      }
     }
     val plan = planOcrScan(visible, completed)
     val dropped = plan.obsolete
@@ -60,11 +70,13 @@ class OcrIndex(context: Context) {
           database.delete("photo_failure", "media_id=?", arg)
           database.delete("photo_revision", "media_id=?", arg)
           database.delete("photo_words", "docid=?", arg)
+          database.delete("photo_receipt", "media_id=?", arg)
         }
         database.setTransactionSuccessful()
       } finally { database.endTransaction() }
     }
-    return plan.pending
+    val changed = plan.pending.mapTo(HashSet()) { it.id }
+    return visible.filter { it.id in changed || it.id in needsReceiptScan }
   }
 
   @Synchronized fun record(token: Long, photo: PhotoRecord, recognized: String?, current: () -> Boolean) {
@@ -72,13 +84,26 @@ class OcrIndex(context: Context) {
     val database = db()
     // Include a blank revision for a successfully-read image with no text, so it isn't reprocessed each run.
     val words = recognized?.let { OcrWords.normalize(it, 4096) }
+    val receipt = recognized?.let(::extractReceiptFields)
     database.beginTransaction()
     try {
       val id = photo.id
       val arg = arrayOf(id.toString())
+      if (recognized == null && current() && database.rawQuery(
+          "SELECT 1 FROM photo_revision WHERE media_id=? AND changed_ms=?",
+          arrayOf(id.toString(), photo.modifiedMs.toString()),
+        ).use { it.moveToFirst() }) {
+        // A failed upgrade scan can preserve text already indexed for this revision.
+        database.insertWithOnConflict("photo_receipt", null, ContentValues().apply {
+          put("media_id", id)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+        database.setTransactionSuccessful()
+        return
+      }
       database.delete("photo_words", "docid=?", arg)
       database.delete("photo_revision", "media_id=?", arg)
       database.delete("photo_failure", "media_id=?", arg)
+      database.delete("photo_receipt", "media_id=?", arg)
       if (!current()) {
         database.setTransactionSuccessful()
         return
@@ -93,8 +118,40 @@ class OcrIndex(context: Context) {
       }
       val table = if (recognized == null) "photo_failure" else "photo_revision"
       database.insertOrThrow(table, null, revision)
+      if (receipt != null) {
+        database.insertOrThrow("photo_receipt", null, ContentValues().apply {
+          put("media_id", id)
+          receipt.pesewas?.let { put("amount", it) }
+          receipt.date?.let { put("printed_day", it.toEpochDay()) }
+        })
+      }
       database.setTransactionSuccessful()
     } finally { database.endTransaction() }
+  }
+
+  @Synchronized internal fun filterReceipts(query: ReceiptQuery, visible: Map<Long, PhotoRecord>): Map<Long, PhotoRecord> {
+    if (!enabled || visible.isEmpty()) return emptyMap()
+    val matches = LinkedHashMap<Long, PhotoRecord>()
+    db().rawQuery(
+      "SELECT p.media_id, p.amount, p.printed_day, r.changed_ms FROM photo_receipt p " +
+        "JOIN photo_revision r ON p.media_id=r.media_id WHERE p.amount IS NOT NULL OR p.printed_day IS NOT NULL",
+      null,
+    ).use { cursor ->
+      while (cursor.moveToNext()) {
+        val item = visible[cursor.getLong(0)] ?: continue
+        if (item.modifiedMs != cursor.getLong(3)) continue
+        val amount = if (cursor.isNull(1)) null else cursor.getLong(1)
+        val date = if (cursor.isNull(2)) null else LocalDate.ofEpochDay(cursor.getLong(2))
+        if (query.matches(amount, date)) {
+          val evidence = listOfNotNull(
+            amount?.let { "GHS ${java.math.BigDecimal.valueOf(it, 2).toPlainString()}" },
+            date?.let { "Printed date $it" },
+          ).joinToString(" · ")
+          matches[item.id] = PhotoRecord(item.id, item.takenMs, item.modifiedMs, evidence)
+        }
+      }
+    }
+    return matches
   }
 
   /** A current MediaStore snapshot is mandatory; revoked or modified media are never returned. */
