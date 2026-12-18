@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.PriorityQueue
 
-class PhotoRecord(val id: Long, val takenMs: Long, val modifiedMs: Long = 0L)
+class PhotoRecord(val id: Long, val takenMs: Long, val modifiedMs: Long = 0L, val searchEvidence: String? = null)
 
 class ScoredPhoto(val record: PhotoRecord, val score: Float)
 
@@ -27,6 +27,10 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
 
   @Synchronized
   fun contains(id: Long): Boolean = id in ids
+
+  @Synchronized
+  fun retainCurrent(visible: Map<Long, PhotoRecord>) =
+    retainOnly(records.filter { visible[it.id]?.modifiedMs == it.modifiedMs }.mapTo(HashSet()) { it.id })
 
   @Synchronized
   fun add(record: PhotoRecord, vector: FloatArray) {
@@ -108,6 +112,7 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
       for (i in records.indices) {
         out.writeLong(records[i].id)
         out.writeLong(records[i].takenMs)
+        out.writeLong(records[i].modifiedMs)
         val base = i * dim
         for (j in 0 until dim) out.writeFloat(vectors[base + j])
       }
@@ -121,7 +126,7 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
 
   companion object {
     private const val MAGIC = 0x4C4C4958 // "LLIX"
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     /** Loads the index, or returns an empty one if the file is missing, corrupt, or uses another dimension. */
     fun load(file: File, dim: Int): VectorIndex {
@@ -129,12 +134,17 @@ class VectorIndex private constructor(private val file: File, val dim: Int) {
       if (!file.exists()) return index
       try {
         DataInputStream(file.inputStream().buffered()).use { input ->
-          if (input.readInt() != MAGIC || input.readInt() != VERSION || input.readInt() != dim) return index
+          if (input.readInt() != MAGIC) return index
+          val version = input.readInt()
+          if (version !in 1..VERSION || input.readInt() != dim) return index
           val count = input.readInt()
           val loaded = ArrayList<PhotoRecord>(count)
           val loadedVectors = FloatArray(count * dim)
           for (i in 0 until count) {
-            loaded.add(PhotoRecord(input.readLong(), input.readLong()))
+            val id = input.readLong()
+            val taken = input.readLong()
+            val modified = if (version >= 2) input.readLong() else -1L
+            loaded.add(PhotoRecord(id, taken, modified))
             val base = i * dim
             for (j in 0 until dim) loadedVectors[base + j] = input.readFloat()
           }
