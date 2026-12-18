@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.LocalLens" parent="Theme.LocalLens.Base">
-        <item name="android:windowSplashScreenBackground">#FFFFFF</item>
+        <item name="android:windowSplashScreenBackground">#EAF4FF</item>
+        <item name="android:windowSplashScreenAnimationDuration">520</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/seeq_splash_icon</item>
     </style>
 </resources>
