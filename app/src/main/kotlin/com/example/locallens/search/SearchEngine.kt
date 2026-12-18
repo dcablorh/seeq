@@ -30,6 +30,32 @@ class SearchEngine(
   ): List<PhotoRecord> {
     if (topK <= 0) return emptyList()
     val trimmed = raw.trim()
+    val receipt = parseReceiptQuery(trimmed)
+    if (receipt != null) {
+      val textIndex = checkNotNull(ocr?.takeIf { it.enabled() }) {
+        "Turn on Text in photos to search receipt amounts and dates"
+      }
+      val description = QueryParser.parse(receipt.description)
+      val compound = parseCompoundQuery(description.text)
+      val phrases = compound?.literalPhrases ?: quotedSpans(description.text).map {
+        OcrWords.queryWords(description.text.substring(it))
+      }
+      val eligible = withContext(Dispatchers.IO) {
+        val visible = accessible.orEmpty().filterValues { description.matches(it.takenMs) }
+        phrases.fold(textIndex.filterReceipts(receipt, visible)) { candidates, phrase ->
+          textIndex.search(phrase, candidates, Int.MAX_VALUE).associateBy { it.id }
+        }
+      }
+      if (eligible.isEmpty()) return emptyList()
+      val visualText = compound?.visual ?: description.text.takeIf { phrases.isEmpty() }.orEmpty()
+      val ranked = if (visualReady && visualText.isNotBlank()) {
+        val model = embedder()
+        val vector = visualQueryVector(visualText, model::embedText)
+        index.search(vector, topK) { eligible[it.id]?.modifiedMs == it.modifiedMs }
+          .map { eligible.getValue(it.record.id) }
+      } else emptyList()
+      return (ranked + eligible.values.sortedByDescending { it.takenMs }).distinctBy { it.id }.take(topK)
+    }
     val parsed = if (trimmed.startsWith("text:", ignoreCase = true) && quotedSpans(trimmed).isEmpty()) {
       ParsedQuery(trimmed)
     } else QueryParser.parse(raw)
@@ -38,6 +64,24 @@ class SearchEngine(
     if (parsed.text.isBlank()) {
       if (!parsed.hasDateFilter) return emptyList()
       return (accessible?.values?.filter(accept) ?: index.filter(accept)).sortedByDescending { it.takenMs }.take(topK)
+    }
+
+    val compound = parseCompoundQuery(parsed.text)
+    if (compound != null) {
+      check(ocr?.enabled() == true) { "Turn on Text in photos to search for printed words" }
+      check(visualReady) { "Set up visual search to combine a description with printed words" }
+      val textIndex = checkNotNull(ocr)
+      val visible = accessible.orEmpty()
+      val eligible = withContext(Dispatchers.IO) {
+        compound.literalPhrases.fold(visible.filterValues(accept)) { candidates, phrase ->
+          textIndex.search(phrase, candidates, Int.MAX_VALUE).associateBy { it.id }
+        }
+      }
+      if (eligible.isEmpty()) return emptyList()
+      val model = embedder()
+      val queryVector = visualQueryVector(compound.visual, model::embedText)
+      return index.search(queryVector, topK) { eligible[it.id]?.modifiedMs == it.modifiedMs }
+        .map { eligible.getValue(it.record.id) }
     }
 
     val strict = OcrWords.strict(parsed.text)
@@ -63,7 +107,9 @@ class SearchEngine(
     val visual = try {
       val model = embedder()
       val queryVector = visualQueryVector(parsed.text, model::embedText)
-      strongestVisualMatches(index.search(queryVector, topK, accept)).map { it.record }
+      strongestVisualMatches(index.search(queryVector, topK) {
+        accept(it) && (accessible == null || accessible[it.id]?.modifiedMs == it.modifiedMs)
+      }).map { it.record }
     } catch (canceled: CancellationException) {
       throw canceled
     } catch (failure: Exception) {
