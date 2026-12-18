@@ -1,5 +1,31 @@
 # Offline text and visual search
 
+Builds from this checkout package the two CLIP weights with the app. Gradle fetches
+and verifies the pinned files on the first build and reuses them from
+`app/build/generated/clipAssets` until the build directory is cleaned. On a fresh
+install, Seeq extracts the local weights during setup. No phone connection is
+required. The current public v1.4 APK still uses its original download flow.
+
+Both indexing workers reduce batch size on low-memory devices, in battery saver,
+and when the device gets warm. Visual indexing also reduces decode prefetch.
+Both workers yield and retry under low-memory or severe thermal conditions.
+
+## Combine printed words with a visual clue
+
+Try `lecture slide containing “algorithm” and a flowchart`. Seeq requires the
+quoted phrase in the photo's OCR text and ranks those photos by visual similarity
+to the rest of the query. Quoting multiple phrases requires each phrase. This
+mode requires both Text in photos and visual model setup. A query consisting
+solely of one quoted phrase still works with OCR alone.
+
+## Filter mobile money receipts
+
+- `mobile money receipts above GHS 500 from November` compares the printed amount and transaction month.
+- `receipts between GHS 50 and 100 captured in November` uses the photo's capture month.
+- `receipts transaction date in November 2025` filters by the printed date without an amount threshold.
+
+Amount ranges include both endpoints. Seeq reads labeled GHS amounts and labeled printed dates in supported layouts. It skips ambiguous or unreadable values when a query requires that field. Matching results display the extracted amount or printed date when available. Existing photos gain receipt fields as the background OCR scan revisits them.
+
 Text search is enabled by default. It uses bundled on-device OCR to find words printed on photos. Visual search uses CLIP ViT-B/32 after its separate download.
 
 - After you grant photo access, the text worker reads currently available photos, processes at most 250 / checks a two-minute deadline between photos (one active decode, max 1536px long edge), resumes after progress, and doesn't rebuild the CLIP index. Blank OCR is recorded as a processed revision; unreadable photos are not treated as blank.
