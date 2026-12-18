@@ -1,5 +1,9 @@
 # Seeq
 
+**[Download Seeq 1.5 preview for Android (.apk)](https://github.com/dcablorh/seeq/releases/download/v1.5-review/seeq-1.5-review-arm64.apk)**
+
+Open the link on your ARM64 phone running Android 10 or newer. Tap the downloaded APK and follow Android’s install prompt. The preview installs alongside stable Seeq and starts with its own photo permissions and index.
+
 Find photos on your phone by describing them. Type "blue car at night", "receipt from August 5" or "whiteboard
 with a diagram" and seeq shows the matching photos from your gallery.
 
@@ -11,7 +15,7 @@ Seeq 1.5 bundles its visual model and Latin text recognition in the APK. Grant a
 - Try `receipts above GHS 500 from November` to filter supported receipts by printed amount and transaction month. Use `captured in November` for the photo’s capture month.
 - Review photos with swipe gestures and progress feedback in the new light-blue interface. Indexing adapts to memory pressure, battery saver, and device temperature.
 
-To try the 1.5 review build, open the latest successful [Android review build](https://github.com/dcablorh/seeq/actions/workflows/notebook-design-review.yml), download the APK artifact while signed in, extract it, and open the APK on your ARM64 Android 10+ phone. It installs alongside the stable app. The installation guide and technical notes below describe the published v1.4 release.
+The [v1.5 preview release](https://github.com/dcablorh/seeq/releases/tag/v1.5-review) includes the APK checksum. The installation guide and technical notes below describe the stable v1.4 release.
 
 - Platform: Android 10+ (minSdk 29), built against Android 16 (API 36)
 - Language: Kotlin, UI in Jetpack Compose
