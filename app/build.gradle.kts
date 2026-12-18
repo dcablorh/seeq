@@ -16,11 +16,15 @@ val clipModels = mapOf(
 )
 val clipAssets = layout.buildDirectory.dir("generated/clipAssets")
 val prepareClipAssets = tasks.register("prepareClipAssets") {
-  inputs.property("revision", clipRevision)
-  inputs.property("modelHashes", clipModels)
-  outputs.dir(clipAssets)
+  val revision = clipRevision
+  val models = clipModels
+  val output = clipAssets.get().asFile
+  val offline = gradle.startParameter.isOffline
+  inputs.property("revision", revision)
+  inputs.property("modelHashes", models)
+  outputs.dir(output)
   doLast {
-    val directory = clipAssets.get().dir("clip").asFile
+    val directory = output.resolve("clip")
     directory.mkdirs()
     fun sha256(file: File): String {
       val digest = MessageDigest.getInstance("SHA-256")
@@ -34,13 +38,13 @@ val prepareClipAssets = tasks.register("prepareClipAssets") {
       }
       return digest.digest().joinToString("") { "%02x".format(it) }
     }
-    for ((tower, hash) in clipModels) {
+    for ((tower, hash) in models) {
       val target = directory.resolve("clip-vit-b32-$tower-q8.onnx")
       if (target.isFile && sha256(target) == hash) continue
-      check(!gradle.startParameter.isOffline) { "Run :app:prepareClipAssets online once to cache the visual model." }
+      check(!offline) { "Run :app:prepareClipAssets online once to cache the visual model." }
       val part = directory.resolve("${target.name}.part")
       try {
-        val source = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/$clipRevision/onnx/${tower}_model_quantized.onnx"
+        val source = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/$revision/onnx/${tower}_model_quantized.onnx"
         val connection = URI(source).toURL().openConnection()
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000
