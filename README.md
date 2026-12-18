@@ -1,10 +1,17 @@
-# seeq
+# Seeq
 
 Find photos on your phone by describing them. Type "blue car at night", "receipt from August 5" or "whiteboard
 with a diagram" and seeq shows the matching photos from your gallery.
 
-Everything runs **on the phone**. Your photos are never uploaded, and after a one-time model download search works
-with no internet connection.
+Seeq 1.5 bundles its visual model and Latin text recognition in the APK. Grant access to your photos and Seeq can start indexing them in airplane mode. Photos and search queries stay on your phone.
+
+## New in 1.5
+
+- Search for a slide containing “algorithm” and a flowchart. The quoted word is required, and visual similarity ranks the matching photos.
+- Try `receipts above GHS 500 from November` to filter supported receipts by printed amount and transaction month. Use `captured in November` for the photo’s capture month.
+- Review photos with swipe gestures and progress feedback in the new light-blue interface. Indexing adapts to memory pressure, battery saver, and device temperature.
+
+To try the 1.5 review build, open the latest successful [Android review build](https://github.com/dcablorh/seeq/actions/workflows/notebook-design-review.yml), download the APK artifact while signed in, extract it, and open the APK on your ARM64 Android 10+ phone. It installs alongside the stable app. The installation guide and technical notes below describe the published v1.4 release.
 
 - Platform: Android 10+ (minSdk 29), built against Android 16 (API 36)
 - Language: Kotlin, UI in Jetpack Compose
