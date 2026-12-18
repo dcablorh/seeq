@@ -4,6 +4,15 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import com.example.locallens.ui.theme.glass
+import com.example.locallens.ui.theme.paperGrid
+import com.example.locallens.ui.theme.PaperMotion
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -147,14 +156,14 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
         prefs.edit().putBoolean("onboarded", true).apply()
         onboarded = true
       },
-      modifier = modifier.background(NotebookPaper),
+      modifier = modifier.paperGrid(),
     )
     return
   }
 
   Scaffold(
-    modifier = modifier.background(NotebookPaper),
-    containerColor = NotebookPaper,
+    modifier = modifier.paperGrid(),
+    containerColor = androidx.compose.ui.graphics.Color.Transparent,
     topBar = { TopBar() },
     bottomBar = {
       if (hasAccess) WorkspaceTabs(showCleanup = showCleanup, onSelect = { selected ->
@@ -191,22 +200,26 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
 @Composable
 private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
   val view = LocalView.current
-  Box(Modifier.fillMaxWidth().background(Paper).navigationBarsPadding(), contentAlignment = Alignment.Center) {
+  val position by animateFloatAsState(
+    if (showCleanup) 1f else 0f, if (motionEnabled()) PaperMotion.settle else snap(), label = "Selected page",
+  )
+  Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
     Row(
       Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-        .border(1.dp, Hairline, CardShape).clip(CardShape).padding(4.dp).selectableGroup(),
+        .glass(PillShape).padding(5.dp).selectableGroup().drawBehind {
+          val gap = 8.dp.toPx()
+          val width = (size.width - gap) / 2f
+          val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 1f - position else position
+          drawRoundRect(ActionBlue, Offset(x * (width + gap), 0f),
+            androidx.compose.ui.geometry.Size(width, size.height), CornerRadius(size.height / 2f))
+        },
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       listOf(false to "Search", true to "Clean up").forEach { (isCleanup, label) ->
         val selected = showCleanup == isCleanup
-        val foreground = if (selected) ActionBlue else Graphite
-        val tabColor by animateColorAsState(
-          if (selected) SkyTint else Paper,
-          animationSpec = if (motionEnabled()) tween(180) else snap(), label = "Workspace selection",
-        )
+        val foreground = if (selected) Paper else Graphite
         Row(
           modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(ButtonShape)
-            .background(tabColor)
             .selectable(selected = selected, role = Role.Tab, onClick = {
               if (!selected) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -243,9 +256,12 @@ private fun TopBar() {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
-    Text("seeq", style = MaterialTheme.typography.headlineSmall, color = Ink)
-    Text("On-device", color = ActionBlue, style = MaterialTheme.typography.labelMedium,
-      modifier = Modifier.background(SkyTint, PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      FinderMark(Modifier.size(34.dp))
+      Text("Seeq", style = MaterialTheme.typography.headlineSmall, color = Ink)
+    }
+    Text("On device", color = ActionBlue, style = MaterialTheme.typography.labelMedium,
+      modifier = Modifier.glass(PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
   }
 }
 
@@ -271,6 +287,7 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
   val keyboard = LocalSoftwareKeyboardController.current
   val focus = LocalFocusManager.current
   val searchFocus = remember { FocusRequester() }
+  var settingsOpen by remember { mutableStateOf(false) }
   var preview by remember { mutableStateOf<PhotoRecord?>(null) }
   val submit: () -> Unit = {
     viewModel.submitSearch()
@@ -290,35 +307,62 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     PillSearchBar(
       value = search.query,
       onValueChange = viewModel::onQueryChange,
-      placeholder = if (model == ModelState.Ready) "A blue car at night…" else "Find text in photos",
+      placeholder = if (model == ModelState.Ready) "Search your photos" else "Find text in photos",
       onSearch = submit,
       focusRequester = searchFocus,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     )
     // Out of the way while searching, so the results get the room.
     if (search.query.isBlank()) {
-      BackgroundAccessPrompt(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-      Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Text(if (textSearch.enabled) "Try text: invoice 104. Text in your photos stays on this phone."
-          else "Text search is off. You can enable it to find words in screenshots and receipts.",
-          color = Ink, style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = viewModel::toggleTextSearch, enabled = !textSearch.changing) {
-          Text(if (textSearch.enabled) "Turn off and clear text index" else "Turn on Text in photos")
+      Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        TextButton(onClick = { settingsOpen = !settingsOpen }, modifier = Modifier.glass(PillShape)) {
+          Text(if (settingsOpen) "Hide settings" else "Search settings")
         }
+        val examples = buildList {
+          if (model == ModelState.Ready) add("Beach at sunset" to "beach at sunset")
+          if (textSearch.enabled) {
+            add("Over GHS 500" to "receipts above GHS 500")
+            add("Invoice" to "text: invoice")
+          }
+        }
+        for ((label, query) in examples) {
+          TextButton(onClick = { viewModel.onQueryChange(query); submit() }, modifier = Modifier.glass(PillShape)) {
+            Text(label)
+          }
+        }
+      }
+      androidx.compose.animation.AnimatedVisibility(visible = settingsOpen) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().heightIn(max = 250.dp)
+          .glass().verticalScroll(rememberScrollState()).padding(16.dp)) {
+          BackgroundAccessPrompt(Modifier.padding(bottom = 12.dp))
+          Text(if (textSearch.enabled) "Try text: invoice 104. Text in your photos stays on this phone."
+            else "Text search is off. You can enable it to find words in screenshots and receipts.",
+            color = Ink, style = MaterialTheme.typography.bodySmall)
+          TextButton(onClick = viewModel::toggleTextSearch, enabled = !textSearch.changing) {
+            Text(if (textSearch.enabled) "Turn off and clear text index" else "Turn on Text in photos")
+          }
+        }
+      }
+      Column(Modifier.padding(horizontal = 20.dp)) {
         if (model == ModelState.Missing || model is ModelState.Failed) {
-          TextButton(onClick = viewModel::downloadModel) { Text("Add visual search (155 MB)") }
+          TextButton(onClick = viewModel::downloadModel) { Text("Set up visual search") }
         }
         if (model is ModelState.Downloading) {
-          Text("Visual search is downloading. Text search is still available.", color = Ink)
+          Text("Setting up visual search. Text search is still available.", color = Ink)
         }
         textSearch.notice?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
       }
     }
     if (progress.running && progress.total > 0) {
-      Column(Modifier.padding(horizontal = 24.dp)) {
+      val fraction by animateFloatAsState(progress.done.toFloat() / progress.total,
+        if (motionEnabled()) tween(200) else snap(), label = "Library progress")
+      Column(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
         EyebrowText("Indexing photos ${progress.done} of ${progress.total}")
         LinearProgressIndicator(
-          progress = { progress.done.toFloat() / progress.total },
+          progress = { fraction },
           modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
           color = ActionBlue,
           trackColor = Mist,
@@ -341,7 +385,7 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     PaperArrival(surface, 10.dp, Modifier.weight(1f).fillMaxWidth().clipToBounds(), cue = cue) {
       when (surface) {
         SearchSurface.Error -> SearchFeedback(
-          "Search interrupted", search.error.orEmpty(), "Try again", submit, error = true,
+          "Search couldn’t finish", search.error.orEmpty(), "Try again", submit, error = true,
         )
         SearchSurface.Intro -> if (model == ModelState.Ready) {
           SearchFeedback(
@@ -370,7 +414,7 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
             model != ModelState.Ready -> "Try fewer words from the photo."
             else -> "Try fewer words, or describe one thing you remember."
           },
-          "Change search",
+          "Edit search",
           { searchFocus.requestFocus(); keyboard?.show() },
         )
         SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results) { preview = it } }
@@ -406,9 +450,9 @@ private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRe
     records = results,
     modifier = Modifier.fillMaxSize(),
     header = {
-      Column(Modifier.background(Paper, CardShape).border(1.dp, Hairline, CardShape).padding(12.dp),
+      Column(Modifier.glass().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Best matches", style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text("Matches", style = MaterialTheme.typography.titleMedium, color = Ink)
         CircularCarousel(photos = results.take(20), onPhotoClick = onPreview)
         Text("${results.size} results", style = MaterialTheme.typography.labelLarge, color = Ink)
       }
@@ -432,7 +476,12 @@ private fun PhotoGrid(
     verticalItemSpacing = 8.dp,
   ) {
     if (header != null) item(key = "photo_grid_header", span = StaggeredGridItemSpan.FullLine) { header() }
-    items(records, key = { it.id }) { record -> Thumbnail(record, onClick = { onClick(record) }) }
+    items(records, key = { it.id }) { record ->
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Thumbnail(record, onClick = { onClick(record) })
+        record.searchEvidence?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Ink) }
+      }
+    }
   }
 }
 
@@ -441,7 +490,7 @@ private fun SearchFeedback(
   title: String, detail: String, action: String, onAction: () -> Unit, error: Boolean = false,
 ) {
   Column(
-    Modifier.padding(20.dp).fillMaxWidth().background(Paper, CardShape).border(1.dp, Hairline, CardShape)
+    Modifier.padding(20.dp).fillMaxWidth().glass()
       .padding(16.dp).semantics { liveRegion = if (error) LiveRegionMode.Assertive else LiveRegionMode.Polite },
     verticalArrangement = Arrangement.spacedBy(9.dp),
   ) {
@@ -475,14 +524,15 @@ private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
       .border(1.dp, Hairline, CardShape)
       .clickable(role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),
   ) {
-    bitmap?.let {
-      Image(
-        bitmap = it,
-        contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize(),
-      )
+    bitmap?.let { photo ->
+      PaperArrival(record.id, 6.dp, Modifier.fillMaxSize(), cue = MotionCue.Focus) {
+        Image(
+          bitmap = photo,
+          contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
     }
   }
 }
-

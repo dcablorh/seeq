@@ -29,6 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.locallens.ui.theme.paperGrid
+import com.example.locallens.ui.theme.PaperArrival
+import com.example.locallens.ui.theme.CardShape
+import com.example.locallens.ui.theme.glass
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -100,29 +104,34 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
     Surface(Modifier.fillMaxSize(), color = NotebookPaper, contentColor = Ink) {
-      Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+      Column(Modifier.fillMaxSize().paperGrid().safeDrawingPadding()) {
         Row(
           Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            "Photo details",
+            DateFormat.getDateInstance().format(Date(record.takenMs)),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f).semantics { heading() },
           )
           QuietButton("Close", onClick = onDismiss)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().background(Ink), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).glass(CardShape).background(Ink), contentAlignment = Alignment.Center) {
           when (val loaded = image) {
-            is PreviewImage.Ready -> ZoomablePhoto(
-              bitmap = loaded.bitmap,
-              contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
-              modifier = Modifier.matchParentSize(),
-            )
+            is PreviewImage.Ready -> PaperArrival(record.id, 12.dp, Modifier.fillMaxSize()) {
+              ZoomablePhoto(
+                bitmap = loaded.bitmap,
+                contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
+                modifier = Modifier.fillMaxSize(),
+                )
+            }
             PreviewImage.Loading -> Text("Loading photo", color = Paper, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             PreviewImage.Unavailable -> Text("Photo preview unavailable", color = Paper, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
           }
+        }
+        record.searchEvidence?.let {
+          Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
         }
         if (failed) {
           Text(
