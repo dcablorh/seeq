@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,33 +50,32 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
-val CardShape = RoundedCornerShape(12.dp)
-val ButtonShape = RoundedCornerShape(8.dp)
+val CardShape = RoundedCornerShape(24.dp)
+val ButtonShape = RoundedCornerShape(100.dp)
 val PillShape = RoundedCornerShape(160.dp)
 
-/** Canvas gray with a 1px hairline grid, like graph paper. */
-fun Modifier.paperGrid(spacing: Int = 36): Modifier = this
-  .background(Canvas)
-  .drawBehind {
-    val step = spacing.dp.toPx()
-    val stroke = 1.dp.toPx()
-    var x = 0f
-    while (x < size.width) {
-      drawLine(Hairline, Offset(x, 0f), Offset(x, size.height), stroke)
-      x += step
-    }
-    var y = 0f
-    while (y < size.height) {
-      drawLine(Hairline, Offset(0f, y), Offset(size.width, y), stroke)
-      y += step
-    }
-  }
+/** A soft, light-filled background shared by the library and setup screens. */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.paperGrid(spacing: Int = 36): Modifier = this.background(
+  Brush.linearGradient(listOf(SkyTint, Canvas, Paper, Mist)),
+)
+
+internal fun Modifier.glass(shape: Shape = CardShape): Modifier = this
+  .shadow(6.dp, shape, clip = false, ambientColor = ActionBlue, spotColor = ActionBlue)
+  .clip(shape)
+  .background(Brush.linearGradient(listOf(Paper.copy(alpha = .96f), SkyTint.copy(alpha = .78f), Paper.copy(alpha = .84f))))
+  .border(1.dp, Brush.verticalGradient(listOf(Paper, Hairline)), shape)
+
+private fun Modifier.primaryGlass(): Modifier = this
+  .shadow(5.dp, ButtonShape, ambientColor = ActionBlue, spotColor = ActionBlue)
+  .clip(ButtonShape)
+  .background(Brush.verticalGradient(listOf(SignalGreen, ActionBlue)))
+  .border(1.dp, Paper.copy(alpha = .36f), ButtonShape)
 
 @Composable
 fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -90,7 +93,7 @@ private fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier, 
   val pressed by interactions.collectIsPressedAsState()
   val animatePress = motionEnabled()
   val scale by animateFloatAsState(
-    if (pressed && enabled && animatePress) .975f else 1f,
+    if (pressed && enabled && animatePress) .955f else 1f,
     animationSpec = PaperMotion.settle, label = "Button press",
   )
   val foreground = when {
@@ -98,14 +101,14 @@ private fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier, 
     filled -> Paper
     else -> ActionBlue
   }
-  val background = when {
-    !enabled -> Mist
-    filled -> ActionBlue
-    else -> SkyTint
+  val surface = when {
+    !enabled -> Modifier.background(Mist, ButtonShape)
+    filled -> Modifier.primaryGlass()
+    else -> Modifier.glass(ButtonShape)
   }
   Box(
-    modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = if (animatePress) scale else 1f; scaleY = scaleX }
-      .clip(ButtonShape).background(background)
+    modifier.heightIn(min = 50.dp).graphicsLayer { scaleX = if (animatePress) scale else 1f; scaleY = scaleX }
+      .then(surface).clip(ButtonShape)
       .clickable(
         enabled = enabled, role = Role.Button, interactionSource = interactions,
         indication = LocalIndication.current, onClick = onClick,
@@ -177,19 +180,19 @@ fun BulletRow(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun GhostLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
   Text(
-    text.uppercase(),
+    text,
     style = Label,
     color = Ink,
-    modifier = modifier.clickable(onClick = onClick).padding(vertical = 6.dp),
+    modifier = modifier.clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 14.dp),
   )
 }
 
 @Composable
 fun EyebrowText(text: String, modifier: Modifier = Modifier) {
-  Text(text.uppercase(), style = Label, color = Ink, modifier = modifier)
+  Text(text, style = Label, color = Ink, modifier = modifier)
 }
 
-/** White notebook search field with a stable, accessible action target. */
+/** Glass search field with a stable, accessible action target. */
 @Composable
 fun PillSearchBar(
   value: String,
@@ -206,8 +209,8 @@ fun PillSearchBar(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .background(Paper, CardShape)
-      .border(1.dp, outline, CardShape)
+      .glass(PillShape)
+      .border(1.dp, outline, PillShape)
       .padding(start = 16.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -229,7 +232,7 @@ fun PillSearchBar(
         }
       },
     )
-    if (value.isNotEmpty()) {
+    androidx.compose.animation.AnimatedVisibility(visible = value.isNotEmpty()) {
       IconButton(
         onClick = { onValueChange("") },
         enabled = enabled,
@@ -243,6 +246,17 @@ fun PillSearchBar(
         }
       }
     }
-    InkButton("Search", onClick = onSearch, enabled = enabled && value.isNotBlank())
+    IconButton(
+      onClick = onSearch, enabled = enabled && value.isNotBlank(),
+      modifier = Modifier.size(48.dp).background(if (enabled && value.isNotBlank()) ActionBlue else Mist, CircleShape)
+        .semantics { contentDescription = "Search" },
+    ) {
+      androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+        val color = if (enabled && value.isNotBlank()) Paper else Graphite
+        val lens = Offset(size.width * .42f, size.height * .42f)
+        drawCircle(color, size.width * .30f, lens, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        drawLine(color, center * 1.28f, center * 1.82f, 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+      }
+    }
   }
 }

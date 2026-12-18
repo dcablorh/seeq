@@ -29,9 +29,9 @@ private val PaperColorScheme = lightColorScheme(
 private val NotebookShapes = Shapes(
   extraSmall = RoundedCornerShape(4.dp),
   small = RoundedCornerShape(8.dp),
-  medium = RoundedCornerShape(12.dp),
-  large = RoundedCornerShape(12.dp),
-  extraLarge = RoundedCornerShape(12.dp),
+  medium = RoundedCornerShape(18.dp),
+  large = CardShape,
+  extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable

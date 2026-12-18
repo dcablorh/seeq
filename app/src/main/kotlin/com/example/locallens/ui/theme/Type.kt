@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.sp
 // Native sans keeps the app offline; serif is reserved for one editorial moment.
 val DisplayFont = FontFamily.SansSerif
 val MonoFont = FontFamily.Monospace
-val EditorialNote = TextStyle(fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 25.sp)
+val EditorialNote = TextStyle(fontFamily = DisplayFont, fontSize = 17.sp, lineHeight = 25.sp)
 
 val Display = TextStyle(
   fontFamily = DisplayFont,
@@ -32,7 +32,7 @@ val LabelLarge = Label.copy(fontSize = 14.sp, lineHeight = 18.sp, letterSpacing 
 
 val Typography =
   Typography(
-    headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold,
+    headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold,
       fontSize = 40.sp, lineHeight = 43.sp, letterSpacing = (-1.45).sp),
     headlineMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold,
       fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-.85).sp),
