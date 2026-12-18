@@ -27,6 +27,9 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
       val accessible = graph.gallery.listImages()
       val pending = graph.ocr.pending(token, accessible)
       if (pending.isEmpty()) return@withContext Result.success()
+      val budget = IndexBudget(applicationContext)
+      val initial = budget.read()
+      if (initial.pause) return@withContext Result.retry()
       val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
       var processed = 0
       val deadline = android.os.SystemClock.elapsedRealtime() + 120_000L
@@ -34,7 +37,9 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         for (photo in pending) {
           ensureActive()
           if (graph.ocr.session() != token) return@withContext Result.success()
-          if (processed >= MAX_BATCH || android.os.SystemClock.elapsedRealtime() >= deadline) break
+          val limits = budget.read()
+          if (limits.pause || processed >= minOf(initial.batch, limits.batch) ||
+            android.os.SystemClock.elapsedRealtime() >= deadline) break
           val bitmap = decode(photo)
           val recognized = if (bitmap != null) {
             try {
@@ -77,6 +82,5 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
 
   private companion object {
     const val MAX_EDGE = 1536
-    const val MAX_BATCH = 250
   }
 }

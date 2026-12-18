@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,9 +36,14 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     val images = graph.gallery.listImages()
     if (images.isEmpty()) return Result.success()
     val index = withContext(Dispatchers.IO) { graph.index }
-    index.retainOnly(images.mapTo(HashSet()) { it.id })
+    index.retainCurrent(images.associateBy { it.id })
 
     val pending = images.filter { !index.contains(it.id) }
+    val budget = IndexBudget(applicationContext)
+    val initial = budget.read()
+    if (pending.isNotEmpty() && initial.pause) return Result.retry()
+    val batch = pending.take(initial.batch)
+    var deferred = false
     var done = 0
     graph.setProgress(IndexProgress(running = true, done = 0, total = pending.size))
     try {
@@ -48,19 +52,25 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val embedder = graph.embedder()
         coroutineScope {
           // Photos are decoded a few ahead of the one being embedded, so neither step waits for the other.
-          val decoded = Channel<Pair<PhotoRecord, Bitmap?>>(PREFETCH)
+          val decoded = Channel<Pair<PhotoRecord, Bitmap?>>(initial.prefetch, onUndeliveredElement = { it.second?.recycle() })
           val producer = launch(Dispatchers.IO) {
-            for (photo in pending) decoded.send(photo to decode(photo))
+            for (photo in batch) decoded.send(photo to decode(photo))
             decoded.close()
           }
           var failures = 0
           try {
             for ((photo, bitmap) in decoded) {
-              ensureActive()
+              val limits = budget.read()
+              if (limits.pause || done >= limits.batch || limits.prefetch < initial.prefetch) {
+                bitmap?.recycle()
+                deferred = true
+                break
+              }
               val started = System.nanoTime()
               if (bitmap != null) {
                 try {
-                  index.add(photo, embedder.embedImage(bitmap))
+                  val vector = embedder.embedImage(bitmap)
+                  if (graph.gallery.isCurrent(photo)) index.add(photo, vector)
                   failures = 0
                 } catch (e: CancellationException) {
                   throw e
@@ -80,6 +90,7 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             }
           } finally {
             producer.cancel()
+            decoded.cancel()
           }
         }
       }
@@ -87,7 +98,7 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
       withContext(NonCancellable + Dispatchers.IO) { index.save() }
       graph.setProgress(IndexProgress(running = false, done = done, total = pending.size))
     }
-    return Result.success()
+    return if (deferred || pending.size > batch.size) Result.retry() else Result.success()
   }
 
   private val notification = ProgressNotification(
@@ -137,7 +148,6 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
   private companion object {
     const val TAG = "seeq"
-    const val PREFETCH = 4
     const val MAX_FAILURES_IN_A_ROW = 5
     const val SAVE_EVERY = 25
     const val NOTIFY_EVERY = 25
