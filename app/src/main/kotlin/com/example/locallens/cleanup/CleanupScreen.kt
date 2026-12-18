@@ -74,6 +74,8 @@ import com.example.locallens.ui.theme.Graphite
 import com.example.locallens.ui.theme.PeachNote
 import com.example.locallens.ui.theme.SkyTint
 import com.example.locallens.ui.theme.CardShape
+import com.example.locallens.ui.theme.glass
+import com.example.locallens.ui.theme.ActionBlue
 import com.example.locallens.ui.theme.EyebrowText
 import com.example.locallens.ui.theme.FinderMark
 import com.example.locallens.ui.theme.Hairline
@@ -404,7 +406,7 @@ internal fun CleanupScreen(
 @Composable
 private fun DeskPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Column(
-    modifier = modifier.fillMaxWidth().background(Paper, CardShape).border(1.dp, Hairline, CardShape).padding(16.dp),
+    modifier = modifier.fillMaxWidth().glass().padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) { content() }
 }
@@ -456,7 +458,14 @@ private fun ReviewDeck(
   val reduced = !motionEnabled()
   val view = LocalView.current
   Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-    Text("${total - remaining + 1} of $total", style = MaterialTheme.typography.labelLarge, color = Ink)
+    val reviewed = (total - remaining).coerceAtLeast(0)
+    val fraction by androidx.compose.animation.core.animateFloatAsState(
+      reviewed.toFloat() / total.coerceAtLeast(1),
+      if (reduced) androidx.compose.animation.core.snap() else PaperMotion.settle,
+      label = "Photos reviewed",
+    )
+    Text("$reviewed of $total reviewed", style = MaterialTheme.typography.labelLarge, color = Ink)
+    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = ActionBlue, trackColor = Mist)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
       val width = with(LocalDensity.current) { maxWidth.toPx() }
       var offset by remember(photo.key) { mutableFloatStateOf(0f) }
@@ -494,12 +503,12 @@ private fun ReviewDeck(
 
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(max = maxPhotoHeight).aspectRatio(.78f).clipToBounds()) {
-          Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).background(Mist, CardShape))
+          Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).glass())
           Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp).graphicsLayer {
             val lift = if (reduced || width <= 0f) 0f else (abs(offset) / width).coerceIn(0f, 1f)
             scaleX = 1f + 0.025f * lift
             translationY = -4.dp.toPx() * lift
-          }.background(Mist, CardShape))
+          }.glass())
           PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
             Box(
               modifier = Modifier
@@ -507,6 +516,8 @@ private fun ReviewDeck(
                 .padding(top = 19.dp, bottom = 1.dp)
                 .graphicsLayer {
                   translationX = if (reduced) 0f else offset
+                  scaleX = if (reduced || width <= 0f) 1f else 1f - .06f * (abs(offset) / width).coerceAtMost(1f)
+                  scaleY = scaleX
                   rotationZ = if (reduced || width <= 0f) 0f else (offset / width * 11f).coerceIn(-11f, 11f)
                 }
                 .clip(CardShape)
@@ -535,11 +546,16 @@ private fun ReviewDeck(
               if (width > 0f && abs(offset) > width * 0.1f) {
                 val willKeep = offset > 0f
                 Text(
-                  if (willKeep) "KEEP" else "CLEAR",
+                  if (willKeep) "Keep" else "Move to bin",
                   style = Label,
                   color = Ink,
                   modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
-                    .padding(12.dp).background(if (willKeep) SkyTint else PeachNote, ButtonShape).padding(10.dp),
+                    .padding(12.dp).graphicsLayer {
+                      val pull = (abs(offset) / width * 4f).coerceIn(0f, 1f)
+                      alpha = if (reduced) 1f else pull
+                      scaleX = if (reduced) 1f else .82f + .18f * pull
+                      scaleY = scaleX
+                    }.glass(ButtonShape).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
               }
             }
@@ -549,7 +565,7 @@ private fun ReviewDeck(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          DeskButton("Clear", modifier = Modifier.weight(1f), enabled = !moving,
+          DeskButton("Move to bin", modifier = Modifier.weight(1f), enabled = !moving,
             onClick = { scope.launch { settle(ReviewChoice.Clear) } })
           DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving, primary = true,
             onClick = { scope.launch { settle(ReviewChoice.Keep) } })
