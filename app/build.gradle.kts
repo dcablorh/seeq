@@ -98,7 +98,7 @@ android {
     buildConfig = false
     shaders = false
   }
-  sourceSets.getByName("main").assets.srcDir(clipAssets)
+  sourceSets.getByName("main").assets.srcDir(clipAssets.get().asFile)
 
   packaging {
     resources {
