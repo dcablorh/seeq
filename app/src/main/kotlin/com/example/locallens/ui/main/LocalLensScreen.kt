@@ -75,6 +75,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.locallens.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -258,7 +260,7 @@ private fun TopBar() {
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      FinderMark(Modifier.size(34.dp))
+      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(34.dp))
       Text("Seeq", style = MaterialTheme.typography.headlineSmall, color = Ink)
     }
     Text("On device", color = ActionBlue, style = MaterialTheme.typography.labelMedium,
@@ -289,12 +291,19 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
   val focus = LocalFocusManager.current
   val searchFocus = remember { FocusRequester() }
   var settingsOpen by remember { mutableStateOf(false) }
+  var recentQueries by remember { mutableStateOf(listOf<String>()) }
   var preview by remember { mutableStateOf<PhotoRecord?>(null) }
-  val submit: () -> Unit = {
+  fun runQuery(query: String) {
+    if (query.isNotBlank()) {
+      val trimmed = query.trim()
+      recentQueries = (listOf(trimmed) + recentQueries.filterNot { it.equals(trimmed, ignoreCase = true) }).take(4)
+    }
+    if (query != search.query) viewModel.onQueryChange(query)
     viewModel.submitSearch()
     focus.clearFocus()
     keyboard?.hide()
   }
+  val submit: () -> Unit = { runQuery(search.query) }
   preview?.let { PhotoPreview(it) { preview = null } }
 
   // Indexing is fastest while the app is in front, so keep the screen awake for as long as it runs.
@@ -308,14 +317,14 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     if (search.query.isBlank()) {
       Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Find anything.", style = MaterialTheme.typography.headlineMedium, color = Ink)
-        Text("Describe what you remember", style = MaterialTheme.typography.bodyMedium, color = Graphite)
+        Text("Find a memory.", style = MaterialTheme.typography.headlineMedium, color = Ink)
+        Text("Search by what you remember, not when you took it.", style = MaterialTheme.typography.bodyMedium, color = Graphite)
       }
     }
     PillSearchBar(
       value = search.query,
       onValueChange = viewModel::onQueryChange,
-      placeholder = if (model == ModelState.Ready) "Search your photos" else "Find text in photos",
+      placeholder = if (model == ModelState.Ready) "Describe a photo…" else "Find text in photos",
       onSearch = submit,
       focusRequester = searchFocus,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -326,18 +335,19 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        TextButton(onClick = { settingsOpen = !settingsOpen }, modifier = Modifier.glass(PillShape)) {
+        TextButton(onClick = { settingsOpen = !settingsOpen }) {
           Text(if (settingsOpen) "Hide settings" else "Search settings")
         }
         val examples = buildList {
+          recentQueries.forEach { add(it to it) }
           if (model == ModelState.Ready) add("Beach at sunset" to "beach at sunset")
           if (textSearch.enabled) {
             add("Over GHS 500" to "receipts above GHS 500")
             add("Invoice" to "text: invoice")
           }
         }
-        for ((label, query) in examples) {
-          TextButton(onClick = { viewModel.onQueryChange(query); submit() }, modifier = Modifier.glass(PillShape)) {
+        for ((label, query) in examples.distinctBy { it.second.lowercase() }) {
+          TextButton(onClick = { runQuery(query) }, modifier = Modifier.background(SkyTint.copy(alpha = .68f), PillShape)) {
             Text(label)
           }
         }
@@ -405,7 +415,7 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
             "Find a photo by what you remember",
             "Try a color, a place, or something in the frame.",
             "Try “blue car at night”",
-            { viewModel.onQueryChange("blue car at night"); submit() },
+            { runQuery("blue car at night") },
           )
         } else {
           SearchFeedback(
@@ -445,7 +455,7 @@ private fun SearchPending() {
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      FinderMark()
+      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(40.dp))
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         EyebrowText("On-device search")
         Text("Looking for matches…", color = Ink)
@@ -459,6 +469,7 @@ private fun SearchPending() {
 
 @Composable
 private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRecord) -> Unit) {
+  var focusView by rememberSaveable { mutableStateOf(false) }
   PhotoGrid(
     records = results,
     modifier = Modifier.fillMaxSize(),
@@ -468,7 +479,12 @@ private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRe
           Text("Best matches", style = MaterialTheme.typography.titleLarge, color = Ink)
           Text("${results.size} results", style = MaterialTheme.typography.labelLarge, color = Graphite)
         }
-        CircularCarousel(photos = results.take(20), onPhotoClick = onPreview)
+        TextButton(onClick = { focusView = !focusView }) {
+          Text(if (focusView) "Hide focus view" else "Focus view")
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = focusView) {
+          CircularCarousel(photos = results.take(20), onPhotoClick = onPreview)
+        }
       }
     },
     onClick = onPreview,
@@ -483,11 +499,11 @@ private fun PhotoGrid(
   onClick: (PhotoRecord) -> Unit,
 ) {
   LazyVerticalStaggeredGrid(
-    columns = StaggeredGridCells.Adaptive(108.dp),
+    columns = StaggeredGridCells.Adaptive(144.dp),
     modifier = modifier,
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
-    verticalItemSpacing = 4.dp,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalItemSpacing = 6.dp,
   ) {
     if (header != null) item(key = "photo_grid_header", span = StaggeredGridItemSpan.FullLine) { header() }
     items(records, key = { it.id }) { record ->
@@ -515,7 +531,7 @@ private fun SearchFeedback(
   }
 }
 
-// Uniform tiles make it easier to scan matches without implying a different aspect ratio for each original photo.
+// Preserve the loaded thumbnail’s proportions within readable masonry bounds.
 private val ThumbnailShape = RoundedCornerShape(12.dp)
 
 @Composable
@@ -532,7 +548,7 @@ private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
   }
   Box(
     Modifier
-      .aspectRatio(1f)
+      .aspectRatio(bitmap?.let { (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(.62f, 1.6f) } ?: 1f)
       .clip(ThumbnailShape)
       .background(Mist)
       .clickable(role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),

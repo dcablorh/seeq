@@ -14,6 +14,9 @@ import com.example.locallens.ui.theme.ActionBlue
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.SkyTint
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.example.locallens.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +103,10 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Seeq", style = MaterialTheme.typography.titleLarge, color = Ink)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(28.dp))
+              Text("Seeq", style = MaterialTheme.typography.titleLarge, color = Ink)
+            }
             EyebrowText("Works offline", Modifier.glass(PillShape).padding(horizontal = 12.dp, vertical = 8.dp))
           }
           WelcomeArtwork(heroHeight)
@@ -152,7 +158,7 @@ private fun SearchExamplePlayground() {
         Modifier.fillMaxWidth().background(Paper, PillShape).padding(horizontal = 14.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
       ) {
-        com.example.locallens.ui.theme.FinderMark(Modifier.size(24.dp))
+        Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(24.dp))
         Text(examples[selected].second, style = MaterialTheme.typography.bodyLarge, color = Ink)
       }
     }

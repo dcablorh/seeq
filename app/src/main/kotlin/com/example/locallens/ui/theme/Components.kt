@@ -62,17 +62,17 @@ val PillShape = RoundedCornerShape(160.dp)
 /** A soft, light-filled background shared by the library and setup screens. */
 @Suppress("UNUSED_PARAMETER")
 fun Modifier.paperGrid(spacing: Int = 36): Modifier = this.background(
-  Brush.verticalGradient(listOf(SkyTint, Canvas, Paper, Canvas)),
+  Brush.verticalGradient(listOf(Paper, Canvas, Paper)),
 )
 
 internal fun Modifier.glass(shape: Shape = CardShape): Modifier = this
-  .shadow(4.dp, shape, clip = false, ambientColor = ActionBlue.copy(alpha = .15f), spotColor = ActionBlue.copy(alpha = .18f))
+  .shadow(2.dp, shape, clip = false, ambientColor = ActionBlue.copy(alpha = .06f), spotColor = ActionBlue.copy(alpha = .10f))
   .clip(shape)
-  .background(Brush.linearGradient(listOf(Paper.copy(alpha = .94f), Paper.copy(alpha = .65f), SkyTint.copy(alpha = .77f))))
+  .background(Brush.linearGradient(listOf(Paper.copy(alpha = .97f), Paper.copy(alpha = .86f), SkyTint.copy(alpha = .38f))))
   .border(1.dp, Brush.verticalGradient(listOf(Paper, Paper.copy(alpha = .65f), Hairline)), shape)
 
 private fun Modifier.primaryGlass(): Modifier = this
-  .shadow(5.dp, ButtonShape, ambientColor = ActionBlue, spotColor = ActionBlue)
+  .shadow(2.dp, ButtonShape, ambientColor = ActionBlue.copy(alpha = .12f), spotColor = ActionBlue.copy(alpha = .18f))
   .clip(ButtonShape)
   .background(Brush.verticalGradient(listOf(SignalGreen, ActionBlue)))
   .border(1.dp, Paper.copy(alpha = .36f), ButtonShape)

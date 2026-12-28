@@ -10,11 +10,19 @@ Seeq is an offline Android photo search and camera-roll review app. The redesign
 - Preserve at least 48 dp touch targets, legible foreground colors and Android accessibility semantics.
 - Animate discrete state changes and press feedback using the existing motion-enabled checks and springs. Avoid adding shader or blur dependencies that compete with indexing on low-memory devices.
 
+## Visual direction — four references
+
+- mymind: a quiet, natural-language search entry and up to four session-local recent queries. No query data is transmitted or written to storage.
+- Cosmos: more generous, photo-led masonry with real loaded-thumbnail proportions; the existing carousel remains available as an optional focus view.
+- Apple Photos: soft, restrained translucent controls, reduced elevation, neutral photographic canvases and the immersive dark viewer.
+- Duolingo: responsive buttons, haptics, animated sample prompts and a concise interactive onboarding flow; respect reduced motion.
+- Original Seeq mark: blue glass `q` combining a rounded-square lens opening and a short magnifier tail. It has an adaptive launcher vector, monochrome version and a 3D onboarding illustration.
+
 ## Initial migration
 
-- Welcome screen: existing artwork, concise introduction, selectable sample search prompts, search and cleanup destinations.
+- Welcome screen: new glass q artwork, concise introduction, selectable sample search prompts, search and cleanup destinations.
 - Search: prominent invitation, glass field, compact two-destination navigation and live indexing feedback.
-- Browse/results: compact three-column layout on typical phones, existing best-match carousel, original photo preview action and evidence.
+- Browse/results: photo-led two-column layout on typical phones, optional best-match carousel, original photo preview action and evidence.
 - Viewer: dark full-screen canvas, elevated date and close controls, existing full-resolution decoding, zoom and external gallery handoff.
 - Permission, model setup, and cleanup continue using the shared visual foundations and existing data flow.
 

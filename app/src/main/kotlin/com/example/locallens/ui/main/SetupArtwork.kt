@@ -66,10 +66,10 @@ internal fun WelcomeArtwork(height: Dp) {
   LaunchedEffect(Unit) { visible = true }
   val scale by animateFloatAsState(if (visible) 1f else 1.06f, PaperMotion.settle, label = "Aperture arrival")
   Image(
-    painter = painterResource(R.drawable.glass_aperture),
+    painter = painterResource(R.drawable.seeq_logo_glass),
     contentDescription = null,
-    contentScale = ContentScale.Crop,
-    modifier = Modifier.fillMaxWidth().height(height).clip(CardShape)
+    contentScale = ContentScale.Fit,
+    modifier = Modifier.fillMaxWidth().height(height).clip(CardShape).background(Color(0xFFE8F0FB))
       .border(1.dp, Hairline, CardShape).graphicsLayer { scaleX = scale; scaleY = scale },
   )
 }
