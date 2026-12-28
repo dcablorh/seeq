@@ -106,7 +106,8 @@ import com.example.locallens.ui.theme.SkyTint
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.PillShape
 import com.example.locallens.ui.theme.EyebrowText
-import com.example.locallens.ui.theme.FinderMark
+import com.example.locallens.ui.theme.EyeMark
+import com.example.locallens.ui.theme.EyeMode
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
@@ -260,7 +261,7 @@ private fun TopBar() {
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(34.dp))
+      EyeMark(Modifier.size(38.dp))
       Text("Seeq", style = MaterialTheme.typography.headlineSmall, color = Ink)
     }
     Text("On device", color = ActionBlue, style = MaterialTheme.typography.labelMedium,
@@ -380,7 +381,10 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
       Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).glass(CardShape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text("Preparing your library", style = MaterialTheme.typography.labelLarge, color = Ink)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            EyeMark(Modifier.size(30.dp), EyeMode.Indexing)
+            Text("Preparing your library", style = MaterialTheme.typography.labelLarge, color = Ink)
+          }
           Text("${(fraction * 100).toInt().coerceIn(0, 100)}%", style = MaterialTheme.typography.labelLarge, color = ActionBlue)
         }
         Text("${progress.done} of ${progress.total} photos indexed", style = MaterialTheme.typography.bodySmall, color = Graphite)
@@ -455,7 +459,7 @@ private fun SearchPending() {
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(40.dp))
+      EyeMark(Modifier.size(48.dp), EyeMode.Searching)
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         EyebrowText("On-device search")
         Text("Looking for matches…", color = Ink)
@@ -524,7 +528,7 @@ private fun SearchFeedback(
       .padding(16.dp).semantics { liveRegion = if (error) LiveRegionMode.Assertive else LiveRegionMode.Polite },
     verticalArrangement = Arrangement.spacedBy(9.dp),
   ) {
-    FinderMark(tint = if (error) Mist else com.example.locallens.ui.theme.HighlightYellow)
+    EyeMark(Modifier.size(42.dp))
     Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
     Text(detail, color = if (error) MaterialTheme.colorScheme.error else Ink)
     InkButton(action, onClick = onAction)

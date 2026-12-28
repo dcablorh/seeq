@@ -16,15 +16,21 @@ Seeq is an offline Android photo search and camera-roll review app. The redesign
 - Cosmos: more generous, photo-led masonry with real loaded-thumbnail proportions; the existing carousel remains available as an optional focus view.
 - Apple Photos: soft, restrained translucent controls, reduced elevation, neutral photographic canvases and the immersive dark viewer.
 - Duolingo: responsive buttons, haptics, animated sample prompts and a concise interactive onboarding flow; respect reduced motion.
-- Original Seeq mark: blue glass `q` combining a rounded-square lens opening and a short magnifier tail. It has an adaptive launcher vector, monochrome version and a 3D onboarding illustration.
+- Original Seeq mark: the approved blue optical-glass eye. Native layered vectors mirror the artwork; the adaptive launcher and monochrome icon use the eye silhouette.
 
 ## Initial migration
 
-- Welcome screen: new glass q artwork, concise introduction, selectable sample search prompts, search and cleanup destinations.
+- Four onboarding stages: welcome with original eye artwork; interactive search examples with responsive pupil; choose Search or Clean up with offline/privacy explanation; request photo permission (or confirm existing access). Back and four-step progress stay visible.
 - Search: prominent invitation, glass field, compact two-destination navigation and live indexing feedback.
 - Browse/results: photo-led two-column layout on typical phones, optional best-match carousel, original photo preview action and evidence.
 - Viewer: dark full-screen canvas, elevated date and close controls, existing full-resolution decoding, zoom and external gallery handoff.
 - Permission, model setup, and cleanup continue using the shared visual foundations and existing data flow.
+
+## Eye motion
+
+- Welcome: a brief blink and spring arrival; interactive examples move the pupil to follow the chosen prompt.
+- Searching and photo loading: the pupil scans left/right only while active. Model setup and indexing pulse the pupil until work stops. Cleanup completion has a short acknowledgment bounce.
+- Idle chrome and launcher remain still. All eye motion is gated by existing system animation settings. The original art is bundled; no new dependencies or remote requests.
 
 ## Preservation and review
 

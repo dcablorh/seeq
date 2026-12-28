@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import com.example.locallens.ui.theme.EyeMark
+import com.example.locallens.ui.theme.EyeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -110,6 +113,7 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          EyeMark(Modifier.size(30.dp))
           Text(
             DateFormat.getDateInstance().format(Date(record.takenMs)),
             style = MaterialTheme.typography.titleMedium,
@@ -127,7 +131,10 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 )
             }
-            PreviewImage.Loading -> Text("Loading photo", color = Paper, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            PreviewImage.Loading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              EyeMark(Modifier.size(76.dp), EyeMode.Searching)
+              Text("Loading photo", color = Paper, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
             PreviewImage.Unavailable -> Text("Photo preview unavailable", color = Paper, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
           }
         }

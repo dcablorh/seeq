@@ -77,7 +77,8 @@ import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.glass
 import com.example.locallens.ui.theme.ActionBlue
 import com.example.locallens.ui.theme.EyebrowText
-import com.example.locallens.ui.theme.FinderMark
+import com.example.locallens.ui.theme.EyeMark
+import com.example.locallens.ui.theme.EyeMode
 import com.example.locallens.ui.theme.Hairline
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.InkButton
@@ -416,7 +417,7 @@ private fun DesktopReceipt(eyebrow: String, title: String, supporting: String, c
   if (complete) {
     PaperArrival(title, 9.dp, cue = MotionCue.Receipt) {
       DeskPanel {
-        FinderMark(tint = Mist, checked = true)
+        EyeMark(Modifier.size(48.dp), EyeMode.Success)
         EyebrowText(eyebrow)
         Text(title, style = MaterialTheme.typography.headlineSmall, color = Ink,
           modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

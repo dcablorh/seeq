@@ -1,7 +1,7 @@
 package com.example.locallens.ui.main
 
-/** After permission, route straight to the workspace selected on the welcome screen. */
-internal enum class SetupStage { Welcome, Photos }
+/** After permission, route straight to the workspace selected during onboarding. */
+internal enum class SetupStage { Welcome, SearchExamples, Workspace, Photos }
 
 internal enum class SetupDestination { Search, Cleanup }
 

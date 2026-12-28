@@ -62,6 +62,7 @@ fun PhotoPermissionScreen(
   modifier: Modifier = Modifier,
   accessPurpose: String? = null,
   onBack: (() -> Unit)? = null,
+  showArtwork: Boolean = onBack != null,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val activity: Activity? = LocalActivity.current
@@ -115,8 +116,8 @@ fun PhotoPermissionScreen(
       style = MaterialTheme.typography.bodyLarge,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
-    if (state == AskState.First && onBack != null) {
-      Image(painterResource(R.drawable.seeq_aperture), contentDescription = null, modifier = Modifier.size(144.dp))
+    if (state == AskState.First && showArtwork) {
+      com.example.locallens.ui.theme.EyeMark(Modifier.size(144.dp), com.example.locallens.ui.theme.EyeMode.Welcome)
     }
   }
 }

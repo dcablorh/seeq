@@ -1,6 +1,10 @@
 package com.example.locallens.ui.main
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import com.example.locallens.ui.theme.EyeMark
+import com.example.locallens.ui.theme.EyeMode
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -64,14 +68,31 @@ internal fun WelcomeArtwork(height: Dp) {
   val motion = motionEnabled()
   var visible by remember { mutableStateOf(!motion) }
   LaunchedEffect(Unit) { visible = true }
-  val scale by animateFloatAsState(if (visible) 1f else 1.06f, PaperMotion.settle, label = "Aperture arrival")
-  Image(
-    painter = painterResource(R.drawable.seeq_logo_glass),
-    contentDescription = null,
-    contentScale = ContentScale.Fit,
-    modifier = Modifier.fillMaxWidth().height(height).clip(CardShape).background(Color(0xFFE8F0FB))
-      .border(1.dp, Hairline, CardShape).graphicsLayer { scaleX = scale; scaleY = scale },
-  )
+  val scale by animateFloatAsState(if (visible) 1f else 1.06f, PaperMotion.settle, label = "Eye arrival")
+  val blink = remember { Animatable(1f) }
+  LaunchedEffect(motion) {
+    blink.snapTo(1f)
+    if (motion) {
+      delay(600)
+      blink.animateTo(.12f, tween(110))
+      blink.animateTo(1f, tween(180))
+    }
+  }
+  Box(
+    Modifier.fillMaxWidth().height(height).clip(CardShape).background(Color(0xFFDAF2FB))
+      .border(1.dp, Hairline, CardShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      painter = painterResource(R.drawable.seeq_logo_glass),
+      contentDescription = null,
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.fillMaxSize().graphicsLayer {
+        scaleX = scale
+        scaleY = scale * (if (motion) blink.value else 1f)
+      },
+    )
+  }
 }
 
 @Composable
@@ -111,16 +132,7 @@ internal fun SearchPreparation(fraction: Float?, active: Boolean) {
         drawArc(ActionBlue, -90f + (rotation?.value ?: 0f), sweep, false,
           topLeft = Offset(inset, inset), size = bounds, style = stroke)
       }
-      val cornerDistance = 22.dp.toPx()
-      val tip = 8.dp.toPx()
-      for (horizontal in listOf(-1, 1)) {
-        for (vertical in listOf(-1, 1)) {
-          val corner = center + Offset(horizontal * cornerDistance, vertical * cornerDistance)
-          drawLine(Ink, corner, corner - Offset(horizontal * tip, 0f), 2.dp.toPx(), StrokeCap.Round)
-          drawLine(Ink, corner, corner - Offset(0f, vertical * tip), 2.dp.toPx(), StrokeCap.Round)
-        }
-      }
-      drawCircle(ActionBlue, radius = 9.dp.toPx(), style = stroke)
     }
+    EyeMark(Modifier.size(98.dp), if (active) EyeMode.Indexing else EyeMode.Still)
   }
 }
