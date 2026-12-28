@@ -56,6 +56,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   /** Photos already in the index, newest first. Refreshes as the background job adds more. */
   val indexed: StateFlow<List<PhotoRecord>> = _indexed
+  private val _libraryLoaded = MutableStateFlow(false)
+  val libraryLoaded: StateFlow<Boolean> = _libraryLoaded
 
   init {
     observeDownload()
@@ -73,12 +75,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       graph.progress.collectLatest {
         val records = withContext(Dispatchers.IO) { graph.index.newestFirst() }
         _indexed.value = records.filterNot { it.id in deletedIds }
+        _libraryLoaded.value = true
       }
     }
     // Cancel on every edit, not after the debounce: the previous query must not write into the new one.
     viewModelScope.launch {
       _search.map { it.request }.distinctUntilChanged().collectLatest { request ->
-        if (request.text.isNotBlank() && !request.immediate) delay(300)
+        if (request.text.trim().length == 1 && !request.immediate) return@collectLatest
+        if (request.text.isNotBlank() && !request.immediate) delay(450)
         runSearch(request)
       }
     }
@@ -89,7 +93,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun refreshSearchScope() {
-    if (_search.value.query.isNotBlank()) _search.update { it.restart() }
+    if (_search.value.query.isNotBlank() && !_search.value.awaitingMoreInput) _search.update { it.restart() }
   }
 
   fun submitSearch() {

@@ -105,6 +105,21 @@ internal fun swipeDecision(offset: Float, width: Float): ReviewChoice? {
   }
 }
 
+/** A deliberate fast flick may commit even if the finger travels less than the distance threshold.
+ * Require real travel and matching direction; taps, short movements and reverse flings cannot queue.
+ */
+internal fun releaseDecision(offset: Float, width: Float, velocity: Float): ReviewChoice? {
+  if (!offset.isFinite() || !width.isFinite() || width <= 0f) return null
+  swipeDecision(offset, width)?.let { return it }
+  if (!velocity.isFinite() || kotlin.math.abs(offset) < width * .12f
+    || kotlin.math.abs(velocity) < width * 1.2f) return null
+  return when {
+    offset > 0f && velocity > 0f -> ReviewChoice.Keep
+    offset < 0f && velocity < 0f -> ReviewChoice.Clear
+    else -> null
+  }
+}
+
 internal fun totalKnownBytes(photos: List<CleanupPhoto>): Long =
   photos.distinctBy(CleanupPhoto::key).fold(0L) { sum, item ->
     sum + item.estimatedBytes.coerceAtMost(Long.MAX_VALUE - sum)

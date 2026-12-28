@@ -25,6 +25,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Size
+import android.util.LruCache
+import kotlinx.coroutines.CancellationException
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -130,6 +132,7 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   val focus = LocalFocusManager.current
   val keyboard = LocalSoftwareKeyboardController.current
   val panes = rememberSaveableStateHolder()
+  val thumbnails = remember(context) { PhotoThumbnailCache() }
   fun refreshAccess() {
     hasAccess = hasPhotoAccess(context)
     if (hasAccess) viewModel.startTextIndexing()
@@ -138,7 +141,7 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
   LifecycleResumeEffect(Unit) {
     refreshAccess()
     viewModel.refreshSearchScope()
-    onPauseOrDispose {}
+    onPauseOrDispose { thumbnails.evictAll() }
   }
 
   // First run goes through onboarding. Anyone who already has access and the model skips it.
@@ -192,8 +195,8 @@ fun LocalLensScreen(modifier: Modifier = Modifier, viewModel: MainViewModel = vi
                   prefs.edit().putString(ledgerPrefsKey, updated.encode()).apply()
                 }
               },
-              onPhotosDeleted = { viewModel.onPhotosDeleted(it) },
-            ) else SearchContent(viewModel)
+              onPhotosDeleted = { thumbnails.evictAll(); viewModel.onPhotosDeleted(it) },
+            ) else SearchContent(viewModel, thumbnails)
           }
         }
       }
@@ -270,24 +273,25 @@ private fun TopBar() {
 }
 
 @Composable
-private fun SearchContent(viewModel: MainViewModel) {
+private fun SearchContent(viewModel: MainViewModel, thumbnails: PhotoThumbnailCache) {
   val model by viewModel.model.collectAsStateWithLifecycle()
   val textSearch by viewModel.textSearch.collectAsStateWithLifecycle()
   if (model == ModelState.Ready || textSearch.enabled) {
     LaunchedEffect(model) { viewModel.startIndexing() }
-    ReadyContent(viewModel, model)
+    ReadyContent(viewModel, model, thumbnails)
   } else {
     ModelSetupScreen(viewModel, model, onOpenText = viewModel::toggleTextSearch)
   }
 }
 
 @Composable
-private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
+private fun ReadyContent(viewModel: MainViewModel, model: ModelState, thumbnails: PhotoThumbnailCache) {
   val search by viewModel.search.collectAsStateWithLifecycle()
   val textSearch by viewModel.textSearch.collectAsStateWithLifecycle()
   val textIndexing by viewModel.textIndexing.collectAsStateWithLifecycle()
   val progress by viewModel.indexProgress.collectAsStateWithLifecycle()
   val indexed by viewModel.indexed.collectAsStateWithLifecycle()
+  val libraryLoaded by viewModel.libraryLoaded.collectAsStateWithLifecycle()
   val keyboard = LocalSoftwareKeyboardController.current
   val focus = LocalFocusManager.current
   val searchFocus = remember { FocusRequester() }
@@ -305,7 +309,19 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     keyboard?.hide()
   }
   val submit: () -> Unit = { runQuery(search.query) }
-  preview?.let { PhotoPreview(it) { preview = null } }
+  preview?.let { selected ->
+    val photos = if (search.query.isBlank() || search.awaitingMoreInput) indexed else search.results
+    val position = photos.indexOfFirst { it.id == selected.id }
+    key(selected.id, selected.modifiedMs) {
+      PhotoPreview(
+        record = selected,
+        onDismiss = { preview = null },
+        positionLabel = if (position >= 0) "${position + 1} of ${photos.size}" else null,
+        onPrevious = if (position > 0) ({ preview = photos[position - 1] }) else null,
+        onNext = if (position >= 0 && position + 1 < photos.size) ({ preview = photos[position + 1] }) else null,
+      )
+    }
+  }
 
   // Indexing is fastest while the app is in front, so keep the screen awake for as long as it runs.
   val view = LocalView.current
@@ -397,6 +413,8 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
       }
     }
     val surface = when {
+      (search.query.isBlank() || search.awaitingMoreInput) && !libraryLoaded -> SearchSurface.LoadingLibrary
+      search.awaitingMoreInput -> if (indexed.isEmpty()) SearchSurface.Intro else SearchSurface.Library
       search.error != null -> SearchSurface.Error
       search.query.isBlank() && indexed.isEmpty() -> SearchSurface.Intro
       search.query.isBlank() -> SearchSurface.Library
@@ -430,8 +448,12 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
             { searchFocus.requestFocus(); keyboard?.show() },
           )
         }
-        SearchSurface.Library -> PhotoGrid(indexed, modifier = Modifier.fillMaxSize(), header = {
-          Text("Your photos", style = MaterialTheme.typography.titleMedium, color = Ink)
+        SearchSurface.LoadingLibrary -> SearchPending("Opening your photo library…")
+        SearchSurface.Library -> PhotoGrid(indexed, thumbnails, modifier = Modifier.fillMaxSize(), header = {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (search.awaitingMoreInput) Text("Type another character or tap Search.", style = MaterialTheme.typography.bodyMedium, color = Graphite)
+            Text("Your photos", style = MaterialTheme.typography.titleMedium, color = Ink)
+          }
         }) { preview = it }
         SearchSurface.Searching -> SearchPending()
         SearchSurface.Empty -> SearchFeedback(
@@ -444,16 +466,16 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
           "Edit search",
           { searchFocus.requestFocus(); keyboard?.show() },
         )
-        SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results) { preview = it } }
+        SearchSurface.Results -> key(search.query) { SearchResultsContent(search.results, thumbnails) { preview = it } }
       }
     }
   }
 }
 
-private enum class SearchSurface { Error, Intro, Library, Searching, Empty, Results }
+private enum class SearchSurface { Error, Intro, LoadingLibrary, Library, Searching, Empty, Results }
 
 @Composable
-private fun SearchPending() {
+private fun SearchPending(message: String = "Looking for matches…") {
   Column(
     Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite },
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -462,7 +484,7 @@ private fun SearchPending() {
       EyeMark(Modifier.size(48.dp), EyeMode.Searching)
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         EyebrowText("On-device search")
-        Text("Looking for matches…", color = Ink)
+        Text(message, color = Ink)
       }
     }
     if (motionEnabled()) {
@@ -472,10 +494,11 @@ private fun SearchPending() {
 }
 
 @Composable
-private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRecord) -> Unit) {
+private fun SearchResultsContent(results: List<PhotoRecord>, thumbnails: PhotoThumbnailCache, onPreview: (PhotoRecord) -> Unit) {
   var focusView by rememberSaveable { mutableStateOf(false) }
   PhotoGrid(
     records = results,
+    thumbnails = thumbnails,
     modifier = Modifier.fillMaxSize(),
     header = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -498,6 +521,7 @@ private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRe
 @Composable
 private fun PhotoGrid(
   records: List<PhotoRecord>,
+  thumbnails: PhotoThumbnailCache,
   modifier: Modifier = Modifier,
   header: (@Composable () -> Unit)? = null,
   onClick: (PhotoRecord) -> Unit,
@@ -512,7 +536,7 @@ private fun PhotoGrid(
     if (header != null) item(key = "photo_grid_header", span = StaggeredGridItemSpan.FullLine) { header() }
     items(records, key = { it.id }) { record ->
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Thumbnail(record, onClick = { onClick(record) })
+        key(record.modifiedMs) { Thumbnail(record, thumbnails, onClick = { onClick(record) }) }
         record.searchEvidence?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Ink) }
       }
     }
@@ -538,34 +562,54 @@ private fun SearchFeedback(
 // Preserve the loaded thumbnail’s proportions within readable masonry bounds.
 private val ThumbnailShape = RoundedCornerShape(12.dp)
 
+// Small, session-only LRU; modified photos cannot reuse an outdated decoded image.
+private data class ThumbKey(val id: Long, val modifiedMs: Long)
+private class PhotoThumbnailCache : LruCache<ThumbKey, ImageBitmap>(12 * 1024 * 1024) {
+  override fun sizeOf(key: ThumbKey, value: ImageBitmap): Int = value.width * value.height * 4
+}
+
+private sealed interface GridThumbnail {
+  data object Loading : GridThumbnail
+  data object Unavailable : GridThumbnail
+  data class Ready(val bitmap: ImageBitmap) : GridThumbnail
+}
+
 @Composable
-private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
+private fun Thumbnail(record: PhotoRecord, thumbnails: PhotoThumbnailCache, onClick: () -> Unit) {
   val context = LocalContext.current
-  val bitmap by produceState<ImageBitmap?>(null, record.id) {
-    value = withContext(Dispatchers.IO) {
+  val cacheKey = ThumbKey(record.id, record.modifiedMs)
+  val initial = remember(cacheKey, thumbnails) { thumbnails.get(cacheKey)?.let { GridThumbnail.Ready(it) } ?: GridThumbnail.Loading }
+  val loaded by produceState<GridThumbnail>(initial, cacheKey, thumbnails) {
+    val cached = thumbnails.get(cacheKey)
+    value = if (cached != null) GridThumbnail.Ready(cached) else {
       try {
-        context.contentResolver.loadThumbnail(record.uri, Size(256, 256), null).asImageBitmap()
-      } catch (e: Exception) {
-        null // the photo may have been deleted since it was indexed
+        val bitmap = withContext(Dispatchers.IO) {
+          context.contentResolver.loadThumbnail(record.uri, Size(320, 320), null).asImageBitmap()
+        }
+        thumbnails.put(cacheKey, bitmap)
+        GridThumbnail.Ready(bitmap)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        GridThumbnail.Unavailable
       }
     }
   }
+  val bitmap = (loaded as? GridThumbnail.Ready)?.bitmap
   Box(
-    Modifier
-      .aspectRatio(bitmap?.let { (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(.62f, 1.6f) } ?: 1f)
-      .clip(ThumbnailShape)
-      .background(Mist)
-      .clickable(role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),
+    Modifier.aspectRatio(bitmap?.let { (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(.62f, 1.6f) } ?: 1f)
+      .clip(ThumbnailShape).background(Mist)
+      .clickable(enabled = bitmap != null, role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),
+    contentAlignment = Alignment.Center,
   ) {
-    bitmap?.let { photo ->
-      PaperArrival(record.id, 6.dp, Modifier.fillMaxSize(), cue = MotionCue.Focus) {
-        Image(
-          bitmap = photo,
-          contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
-      }
+    when (val state = loaded) {
+      is GridThumbnail.Ready -> Image(
+        bitmap = state.bitmap,
+        contentDescription = "Photo from ${DateFormat.getDateInstance().format(Date(record.takenMs))}",
+        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+      )
+      GridThumbnail.Loading -> EyeMark(Modifier.size(34.dp))
+      GridThumbnail.Unavailable -> Text("Unavailable", style = MaterialTheme.typography.labelSmall, color = Graphite)
     }
   }
 }

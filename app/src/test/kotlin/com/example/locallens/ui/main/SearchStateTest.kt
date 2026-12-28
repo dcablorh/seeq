@@ -77,4 +77,13 @@ class SearchStateTest {
     assertSame(blank, blank.submit())
   }
 
+  @Test fun `one letter waits for more input unless submitted explicitly`() {
+    val draft = SearchState().edit("b")
+    assertTrue(draft.awaitingMoreInput)
+    assertFalse(draft.searching)
+    val submitted = draft.submit()
+    assertFalse(submitted.awaitingMoreInput)
+    assertTrue(submitted.searching)
+    assertTrue(draft.edit("box").searching)
+  }
 }

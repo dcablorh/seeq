@@ -37,3 +37,12 @@ Seeq is an offline Android photo search and camera-roll review app. The redesign
 Do not change search ranking, OCR, model loading, permissions, indexing, media access or cleanup ledger as part of visual work. Verify the welcome route and Android 14+ selected-photo permissions, search and clear actions, result evidence, gallery opening, cleanup gestures, large fonts and disabled animation settings.
 
 The branch is an initial redesign pass. Native compilation, device screenshots and performance tests remain required before release.
+
+## Device recording regression pass
+
+- 00:04–00:08: keep an explicit photo-library loading state instead of flashing the empty introduction before initial index load.
+- 00:16–00:24: debounce typed queries, do not automatically start embedding a one-character draft; explicit search remains available. No ranking changes.
+- 00:48 and 01:52: session-only 12 MiB decoded-thumbnail cache keyed by photo ID and modification time; clear on pause and deletion. Avoid per-tile arrival replays; make missing previews explicit.
+- 00:28–00:44: next/previous and item position in the existing immersive viewer; opening the Android gallery remains available.
+- 01:08–01:48: stable review header, progress, action buttons and Undo/Recycle Bin footer; flexible photo height. Commit accepted release before animation, allow deliberate directional flicks, keep a distance/velocity guard, show an accurate release label, and protect against double choices using the existing ledger. No automatic permanent deletion.
+- Added unit tests for flick eligibility and one-character drafts, plus a Compose review regression test covering advancement and undo. Native build and physical-device replay remain required.

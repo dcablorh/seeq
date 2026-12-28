@@ -21,6 +21,7 @@ import com.example.locallens.ui.theme.EyeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,7 +80,10 @@ private sealed interface PreviewImage {
 }
 
 @Composable
-internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
+internal fun PhotoPreview(
+  record: PhotoRecord, onDismiss: () -> Unit,
+  positionLabel: String? = null, onPrevious: (() -> Unit)? = null, onNext: (() -> Unit)? = null,
+) {
   val context = LocalContext.current
   val image by produceState<PreviewImage>(PreviewImage.Loading, record.id) {
     value = withContext(Dispatchers.IO) {
@@ -147,6 +151,14 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
             "Couldn't open the photo in another app.",
             modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
           )
+        }
+        if (positionLabel != null) {
+          Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) { Text("Previous", color = if (onPrevious != null) Paper else Paper.copy(alpha = .4f)) }
+            Text(positionLabel, color = Paper, style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = { onNext?.invoke() }, enabled = onNext != null) { Text("Next", color = if (onNext != null) Paper else Paper.copy(alpha = .4f)) }
+          }
         }
         QuietButton(
           text = "Open in gallery",

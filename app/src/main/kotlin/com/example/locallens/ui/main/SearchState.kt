@@ -13,10 +13,11 @@ data class SearchState(
   private val immediate: Boolean = false,
 ) {
   internal val request get() = SearchRequest(query, revision, immediate)
+  internal val awaitingMoreInput get() = query.trim().length == 1 && !immediate
 
   internal fun edit(query: String): SearchState =
     if (query == this.query) this
-    else SearchState(query = query, searching = query.isNotBlank(), revision = revision + 1)
+    else SearchState(query = query, searching = query.trim().length >= 2, revision = revision + 1)
 
   internal fun restart(): SearchState =
     SearchState(query = query, searching = query.isNotBlank(), revision = revision + 1, immediate = true)

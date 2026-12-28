@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -59,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -142,7 +146,6 @@ internal fun CleanupScreen(
   var reviewing by rememberSaveable { mutableStateOf(false) }
   var binOpen by rememberSaveable { mutableStateOf(false) }
   var lastMessage by remember { mutableStateOf<String?>(null) }
-  var settlingCard by remember { mutableStateOf<CleanupPhotoKey?>(null) }
   var selectedOnly by remember(context) { mutableStateOf(hasSelectedPhotoAccess(context)) }
   val animateMotion = motionEnabled()
   LifecycleResumeEffect(source) {
@@ -156,7 +159,6 @@ internal fun CleanupScreen(
     }
   }
   fun back() {
-    settlingCard = null
     lastMessage = null
     if (binOpen) binOpen = false else reviewing = false
   }
@@ -195,11 +197,34 @@ internal fun CleanupScreen(
   fun describeBytes(bytes: Long) = if (bytes > 0L) Formatter.formatFileSize(context, bytes) else "—"
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    val photoHeight = (maxHeight - 150.dp).coerceIn(150.dp, 560.dp)
     PaperArrival(page, 10.dp) {
       key(page) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-          LazyColumn(
+          if (reviewing && !binOpen && loaded is CleanupLoad.Available) {
+            val all = reviewPhotos
+            val remaining = ledger.remaining(all)
+            ReviewWorkspace(
+              modifier = Modifier.fillMaxSize(), remaining = remaining, total = all.size,
+              binCount = binPhotos.size, canUndo = ledger.marks.isNotEmpty(),
+              caption = { photo -> photoDetails(photo, describeBytes(photo.estimatedBytes)) },
+              onBack = ::back, onUndo = ::undo, onOpenBin = { lastMessage = null; binOpen = true },
+              message = lastMessage,
+              onChoice = { current, choice ->
+                var accepted = false
+                onLedger { previous ->
+                  previous.decideTop(all, current.key, choice).also { updated ->
+                    if (updated !== previous) {
+                      accepted = true
+                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                      lastMessage = if (choice == ReviewChoice.Keep) "Marked to keep." else "Moved to the Recycle Bin."
+                    }
+                  }
+                }
+                if (!accepted) lastMessage = "Photo changed. Please try again."
+                accepted
+              },
+            )
+          } else LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -306,61 +331,6 @@ internal fun CleanupScreen(
                       }
                     }
                   }
-                  reviewing -> {
-                    val all = reviewPhotos
-                    val remaining = ledger.remaining(all)
-                    val busy = remaining.firstOrNull()?.key?.let { it == settlingCard } == true
-                    if (remaining.isEmpty()) {
-                      item(key = "end") {
-                        DesktopReceipt(
-                          eyebrow = "Review desk",
-                          title = if (all.isEmpty()) "No photos to review" else "Review complete",
-                          supporting = when {
-                            binPhotos.isNotEmpty() -> "Open the Recycle Bin to review the photos you cleared."
-                            all.isNotEmpty() -> "You’re all caught up."
-                            selectedOnly -> "None of the photos you’ve shared match this deck."
-                            else -> "No screenshots or large photos were found."
-                          },
-                        )
-                      }
-                    } else {
-                      val current = remaining.first()
-                      item(key = current.key.volume + ":" + current.key.id) {
-                        ReviewDeck(
-                          photo = current,
-                          caption = photoDetails(current, describeBytes(current.estimatedBytes)),
-                          maxPhotoHeight = photoHeight,
-                          remaining = remaining.size,
-                          total = all.size,
-                          onSettling = { active ->
-                            if (active) settlingCard = current.key
-                            else if (settlingCard == current.key) settlingCard = null
-                          },
-                          onChoice = { choice ->
-                            onLedger { previous ->
-                              previous.decideTop(all, current.key, choice).also { updated ->
-                                if (updated !== previous) {
-                                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                  lastMessage = when (choice) {
-                                    ReviewChoice.Keep -> "Marked to keep."
-                                    ReviewChoice.Clear -> "Moved to the Recycle Bin."
-                                  }
-                                }
-                              }
-                            }
-                          },
-                        )
-                      }
-                    }
-                    item(key = "deck_footer") {
-                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        DeskButton("Undo", enabled = !busy && ledger.marks.isNotEmpty(), modifier = Modifier.weight(1f),
-                          onClick = ::undo)
-                        DeskButton("Recycle Bin (${binPhotos.size})", enabled = !busy, modifier = Modifier.weight(1f),
-                          primary = remaining.isEmpty() && binPhotos.isNotEmpty(), onClick = { lastMessage = null; binOpen = true })
-                      }
-                    }
-                  }
                   else -> {
                     val remaining = ledger.remaining(reviewPhotos)
                     item(key = "review") {
@@ -445,138 +415,145 @@ private fun DeskButton(
   else QuietButton(label, onClick, modifier, enabled)
 }
 
+/** Review actions and the back affordance remain on-screen; the deck consumes only remaining height. */
+@Composable
+internal fun ReviewWorkspace(
+  modifier: Modifier, remaining: List<CleanupPhoto>, total: Int, binCount: Int,
+  canUndo: Boolean, caption: (CleanupPhoto) -> String, message: String?,
+  onBack: () -> Unit, onUndo: () -> Unit, onOpenBin: () -> Unit,
+  onChoice: (CleanupPhoto, ReviewChoice) -> Boolean,
+) {
+  Column(modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      TextButton(onClick = onBack) { Text("Back") }
+      Text("Review photos", style = MaterialTheme.typography.headlineSmall, color = Ink,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val reviewed = (total - remaining.size).coerceAtLeast(0)
+    val fraction by androidx.compose.animation.core.animateFloatAsState(
+      reviewed.toFloat() / total.coerceAtLeast(1),
+      if (motionEnabled()) PaperMotion.settle else androidx.compose.animation.core.snap(),
+      label = "Photos reviewed",
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically) {
+      Text("$reviewed of $total reviewed", style = MaterialTheme.typography.labelLarge, color = Ink,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+      Text("$binCount in bin", style = MaterialTheme.typography.labelMedium, color = Graphite)
+    }
+    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = ActionBlue, trackColor = Mist)
+    if (remaining.isEmpty()) {
+      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        DesktopReceipt("Review desk", if (total == 0) "No photos to review" else "Review complete",
+          if (binCount > 0) "Open the Recycle Bin to review the photos you cleared." else "You’re all caught up.",
+          complete = total > 0)
+      }
+    } else {
+      val photo = remaining.first()
+      key(photo.key) {
+        ReviewDeck(photo, caption(photo), Modifier.weight(1f).fillMaxWidth(),
+          onChoice = { onChoice(photo, it) })
+      }
+    }
+    // The footer stays outside the gesture region, even on short screens.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      DeskButton("Undo", enabled = canUndo, modifier = Modifier.weight(1f), onClick = onUndo)
+      DeskButton("Recycle Bin ($binCount)", modifier = Modifier.weight(1f),
+        primary = remaining.isEmpty() && binCount > 0, onClick = onOpenBin)
+    }
+    // Keep acknowledgement accessible without changing the height of the controls.
+    Text(message ?: "Swipe left to bin · right to keep", style = MaterialTheme.typography.bodySmall, color = Graphite,
+      maxLines = 1, overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+  }
+}
+
 @Composable
 private fun ReviewDeck(
   photo: CleanupPhoto,
   caption: String,
-  maxPhotoHeight: Dp,
-  remaining: Int,
-  total: Int,
-  onSettling: (Boolean) -> Unit,
-  onChoice: (ReviewChoice) -> Unit,
+  modifier: Modifier = Modifier,
+  onChoice: (ReviewChoice) -> Boolean,
 ) {
   val scope = rememberCoroutineScope()
   val reduced = !motionEnabled()
   val view = LocalView.current
-  Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-    val reviewed = (total - remaining).coerceAtLeast(0)
-    val fraction by androidx.compose.animation.core.animateFloatAsState(
-      reviewed.toFloat() / total.coerceAtLeast(1),
-      if (reduced) androidx.compose.animation.core.snap() else PaperMotion.settle,
-      label = "Photos reviewed",
-    )
-    Text("$reviewed of $total reviewed", style = MaterialTheme.typography.labelLarge, color = Ink)
-    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = ActionBlue, trackColor = Mist)
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+  var committing by remember(photo.key) { mutableStateOf(false) }
+  fun commit(choice: ReviewChoice) {
+    if (committing) return
+    committing = true
+    if (!onChoice(choice)) committing = false
+  }
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().testTag("review-deck")) {
       val width = with(LocalDensity.current) { maxWidth.toPx() }
       var offset by remember(photo.key) { mutableFloatStateOf(0f) }
-      var moving by remember(photo.key) { mutableStateOf(false) }
       var armed by remember(photo.key) { mutableStateOf<ReviewChoice?>(null) }
+      var rebound by remember(photo.key) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-      suspend fun settle(choice: ReviewChoice?, velocity: Float = 0f) {
-        if (moving) return
-        moving = true
-        onSettling(true)
-        try {
-          if (!reduced) {
-            val target = when (choice) {
-              ReviewChoice.Keep -> width * 1.16f
-              ReviewChoice.Clear -> -width * 1.16f
-              else -> 0f
-            }
-            val spec = if (choice == ReviewChoice.Keep || choice == ReviewChoice.Clear)
-              tween<Float>(PaperMotion.CardMs, easing = FastOutLinearInEasing)
-            else PaperMotion.settle
-            animate(
-              initialValue = offset, targetValue = target,
-              initialVelocity = if (choice == null) velocity.coerceIn(-width * 4, width * 4) else 0f,
-              animationSpec = spec,
-            ) { value, _ -> offset = value }
-          }
-          offset = 0f
-          if (choice != null) onChoice(choice)
-        } finally {
+      fun release(velocity: Float) {
+        if (committing) return
+        val choice = releaseDecision(offset, width, velocity)
+        if (choice != null) {
+          commit(choice)
+        } else {
           armed = null
-          moving = false
-          onSettling(false)
+          rebound?.cancel()
+          if (reduced) offset = 0f
+          else rebound = scope.launch {
+            animate(offset, 0f, animationSpec = PaperMotion.settle) { value, _ -> offset = value }
+          }
         }
       }
-
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().heightIn(max = maxPhotoHeight).aspectRatio(.78f).clipToBounds()) {
-          Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 7.dp).glass())
-          Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp).graphicsLayer {
-            val lift = if (reduced || width <= 0f) 0f else (abs(offset) / width).coerceIn(0f, 1f)
-            scaleX = 1f + 0.025f * lift
-            translationY = -4.dp.toPx() * lift
-          }.glass())
-          PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
-            Box(
-              modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 19.dp, bottom = 1.dp)
-                .graphicsLayer {
-                  translationX = if (reduced) 0f else offset
-                  scaleX = if (reduced || width <= 0f) 1f else 1f - .06f * (abs(offset) / width).coerceAtMost(1f)
-                  scaleY = scaleX
-                  rotationZ = if (reduced || width <= 0f) 0f else (offset / width * 11f).coerceIn(-11f, 11f)
-                }
-                .clip(CardShape)
-                .background(Mist)
-                .border(1.dp, Hairline, CardShape)
-                .draggable(
-                  state = rememberDraggableState { delta ->
-                    if (!moving && width > 0f) {
-                      offset = (offset + delta).coerceIn(-width, width)
-                      val current = swipeDecision(offset, width)
-                      if (current != null && current != armed) {
-                        armed = current
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      } else if (abs(offset) < width * .18f) {
-                        armed = null
-                      }
-                    }
-                  },
-                  orientation = Orientation.Horizontal,
-                  onDragStopped = { velocity -> settle(swipeDecision(offset, width), velocity) },
-                ),
-            ) {
-              key(photo.key) {
-                ReviewPhoto(photo, modifier = Modifier.fillMaxSize().padding(2.dp), previewSize = 1280)
-              }
-              if (width > 0f && abs(offset) > width * 0.1f) {
-                val willKeep = offset > 0f
-                Text(
-                  if (willKeep) "Keep" else "Move to bin",
-                  style = Label,
-                  color = Ink,
-                  modifier = Modifier.align(if (willKeep) Alignment.TopStart else Alignment.TopEnd)
-                    .padding(12.dp).graphicsLayer {
-                      val pull = (abs(offset) / width * 4f).coerceIn(0f, 1f)
-                      alpha = if (reduced) 1f else pull
-                      scaleX = if (reduced) 1f else .82f + .18f * pull
-                      scaleY = scaleX
-                    }.glass(ButtonShape).padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-              }
+      Box(Modifier.fillMaxSize().clipToBounds()) {
+        Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 3.dp).glass())
+        Box(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, top = 7.dp).glass())
+        PaperArrival(photo.key, 7.dp, Modifier.fillMaxSize()) {
+          Box(
+            Modifier.fillMaxSize().padding(top = 12.dp, bottom = 1.dp)
+              .graphicsLayer {
+                translationX = if (reduced) 0f else offset
+                rotationZ = if (reduced || width <= 0f) 0f else (offset / width * 9f).coerceIn(-9f, 9f)
+              }.clip(CardShape).background(Mist).border(1.dp, Hairline, CardShape)
+              .draggable(
+                state = rememberDraggableState { delta ->
+                  if (!committing && width > 0f) {
+                    rebound?.cancel()
+                    offset = (offset + delta).coerceIn(-width, width)
+                    val eligible = swipeDecision(offset, width)
+                    if (eligible != null && eligible != armed)
+                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    armed = eligible
+                  }
+                },
+                orientation = Orientation.Horizontal,
+                enabled = !committing,
+                onDragStarted = { rebound?.cancel() },
+                onDragStopped = { velocity -> release(velocity) },
+              ),
+          ) {
+            ReviewPhoto(photo, Modifier.fillMaxSize().padding(2.dp), previewSize = 1280)
+            if (width > 0f && abs(offset) > width * .08f) {
+              val choice = if (offset > 0f) "keep" else "move to bin"
+              Text(if (armed != null) "Release to $choice" else "Swipe to $choice",
+                style = Label, color = Paper,
+                modifier = Modifier.align(Alignment.TopCenter).padding(10.dp)
+                  .background(if (armed != null) ActionBlue else Ink.copy(alpha = .85f), ButtonShape)
+                  .padding(horizontal = 12.dp, vertical = 8.dp))
             }
           }
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          DeskButton("Move to bin", modifier = Modifier.weight(1f), enabled = !moving,
-            onClick = { scope.launch { settle(ReviewChoice.Clear) } })
-          DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !moving, primary = true,
-            onClick = { scope.launch { settle(ReviewChoice.Keep) } })
         }
       }
     }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      DeskButton("Move to bin", modifier = Modifier.weight(1f), enabled = !committing, onClick = { commit(ReviewChoice.Clear) })
+      DeskButton("Keep", modifier = Modifier.weight(1f), enabled = !committing, primary = true, onClick = { commit(ReviewChoice.Keep) })
+    }
     Text(photo.name ?: "Unnamed photo", style = MaterialTheme.typography.titleMedium, color = Ink,
       maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(caption, style = MaterialTheme.typography.bodySmall, color = Ink,
-      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    Text(caption, style = MaterialTheme.typography.bodySmall, color = Graphite, maxLines = 1,
+      overflow = TextOverflow.Ellipsis)
   }
 }
 

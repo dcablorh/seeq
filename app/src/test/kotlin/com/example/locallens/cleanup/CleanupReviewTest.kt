@@ -115,6 +115,15 @@ class CleanupReviewTest {
     assertEquals(ReviewChoice.Keep, swipeDecision(90f, 320f))
   }
 
+  @Test fun deliberateFlickCommitsButTapAndReverseFlickDoNot() {
+    assertEquals(ReviewChoice.Clear, releaseDecision(-52f, 320f, -900f))
+    assertEquals(ReviewChoice.Keep, releaseDecision(52f, 320f, 900f))
+    assertNull(releaseDecision(-10f, 320f, -900f))
+    assertNull(releaseDecision(-52f, 320f, 900f))
+    assertNull(releaseDecision(-52f, 320f, -50f))
+    assertEquals(ReviewChoice.Clear, releaseDecision(-90f, 320f, 0f))
+  }
+
   @Test fun aggregatesKnownSizesWithoutCountingAmbiguousOrRepeatedBytes() {
     val a = photo(1, bytes = 400)
     assertEquals(400L, totalKnownBytes(listOf(a, a, photo(2, bytes = -50))))
