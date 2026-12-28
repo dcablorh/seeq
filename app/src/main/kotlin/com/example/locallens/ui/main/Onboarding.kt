@@ -1,6 +1,19 @@
 package com.example.locallens.ui.main
 
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import com.example.locallens.ui.theme.ActionBlue
+import com.example.locallens.ui.theme.CardShape
+import com.example.locallens.ui.theme.Paper
+import com.example.locallens.ui.theme.SkyTint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.locallens.ui.PhotoPermissionScreen
 import com.example.locallens.ui.theme.Ink
-import com.example.locallens.ui.theme.PeachNote
 import com.example.locallens.ui.theme.PillShape
 import com.example.locallens.ui.theme.EditorialNote
 import com.example.locallens.ui.theme.EyebrowText
@@ -79,7 +91,7 @@ fun OnboardingFlow(
 @Composable
 private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
   BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    val heroHeight = (maxHeight * .35f).coerceIn(180.dp, 300.dp)
+    val heroHeight = (maxHeight * .30f).coerceIn(148.dp, 260.dp)
     val titleSize = if (maxWidth < 370.dp) 37.sp else 44.sp
     Column(Modifier.widthIn(max = 540.dp).fillMaxSize()) {
       Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -87,10 +99,13 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
           modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 23.dp, bottom = 14.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Seeq", style = MaterialTheme.typography.titleLarge, color = Ink)
+            EyebrowText("Works offline", Modifier.glass(PillShape).padding(horizontal = 12.dp, vertical = 8.dp))
+          }
           WelcomeArtwork(heroHeight)
-          EyebrowText("Seeq", Modifier.glass(PillShape).padding(horizontal = 10.dp, vertical = 5.dp))
           Text(
-            "Find the photo\nyou remember.",
+            "Remember it.\nFind it.",
             style = MaterialTheme.typography.headlineLarge.copy(
               fontSize = titleSize, lineHeight = titleSize * 1.02f, letterSpacing = (-1.6).sp,
             ),
@@ -98,11 +113,11 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
             modifier = Modifier.semantics { heading() },
           )
           Text(
-            "A scene, a receipt, a line of text. Find it on your phone.",
+            "Describe a moment, find a screenshot or look up a receipt. Everything stays on your phone.",
             style = EditorialNote,
             color = Graphite,
           )
-
+          SearchExamplePlayground()
         }
       }
       Column(
@@ -116,3 +131,49 @@ private fun WelcomeStep(onSelect: (SetupDestination) -> Unit) {
   }
 }
 
+
+/** Example prompts explain the search model before the user grants photo access. */
+@Composable
+private fun SearchExamplePlayground() {
+  val examples = listOf(
+    "Moments" to "A beach at sunset",
+    "Screenshots" to "A slide with a flowchart",
+    "Receipts" to "Receipts above GHS 500",
+  )
+  var selected by rememberSaveable { mutableStateOf(0) }
+  val view = LocalView.current
+  Column(
+    Modifier.fillMaxWidth().glass(CardShape).padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text("Example searches", color = Graphite, style = MaterialTheme.typography.labelLarge)
+    PaperArrival(selected, 8.dp, Modifier.fillMaxWidth(), cue = MotionCue.Focus) {
+      Row(
+        Modifier.fillMaxWidth().background(Paper, PillShape).padding(horizontal = 14.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+      ) {
+        com.example.locallens.ui.theme.FinderMark(Modifier.size(24.dp))
+        Text(examples[selected].second, style = MaterialTheme.typography.bodyLarge, color = Ink)
+      }
+    }
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      examples.forEachIndexed { index, example ->
+        val active = selected == index
+        Box(
+          Modifier.weight(1f).heightIn(min = 48.dp).clip(PillShape)
+            .background(if (active) ActionBlue else SkyTint)
+            .selectable(selected = active, role = Role.Tab, onClick = {
+              if (!active) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                selected = index
+              }
+            }).padding(horizontal = 4.dp, vertical = 8.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(example.first, color = if (active) Paper else Ink,
+            style = MaterialTheme.typography.labelMedium)
+        }
+      }
+    }
+  }
+}
