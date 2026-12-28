@@ -14,6 +14,7 @@ import com.example.locallens.ui.theme.glass
 import com.example.locallens.ui.theme.paperGrid
 import com.example.locallens.ui.theme.PaperMotion
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -207,17 +208,17 @@ private fun WorkspaceTabs(showCleanup: Boolean, onSelect: (Boolean) -> Unit) {
     Row(
       Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
         .glass(PillShape).padding(5.dp).selectableGroup().drawBehind {
-          val gap = 8.dp.toPx()
+          val gap = 4.dp.toPx()
           val width = (size.width - gap) / 2f
           val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 1f - position else position
-          drawRoundRect(ActionBlue, Offset(x * (width + gap), 0f),
+          drawRoundRect(SkyTint, Offset(x * (width + gap), 0f),
             androidx.compose.ui.geometry.Size(width, size.height), CornerRadius(size.height / 2f))
         },
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       listOf(false to "Search", true to "Clean up").forEach { (isCleanup, label) ->
         val selected = showCleanup == isCleanup
-        val foreground = if (selected) Paper else Graphite
+        val foreground = if (selected) ActionBlue else Graphite
         Row(
           modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(ButtonShape)
             .selectable(selected = selected, role = Role.Tab, onClick = {
@@ -304,6 +305,13 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
   }
 
   Column(Modifier.fillMaxSize()) {
+    if (search.query.isBlank()) {
+      Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Find anything.", style = MaterialTheme.typography.headlineMedium, color = Ink)
+        Text("Describe what you remember", style = MaterialTheme.typography.bodyMedium, color = Graphite)
+      }
+    }
     PillSearchBar(
       value = search.query,
       onValueChange = viewModel::onQueryChange,
@@ -359,8 +367,13 @@ private fun ReadyContent(viewModel: MainViewModel, model: ModelState) {
     if (progress.running && progress.total > 0) {
       val fraction by animateFloatAsState(progress.done.toFloat() / progress.total,
         if (motionEnabled()) tween(200) else snap(), label = "Library progress")
-      Column(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
-        EyebrowText("Indexing photos ${progress.done} of ${progress.total}")
+      Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).glass(CardShape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+          Text("Preparing your library", style = MaterialTheme.typography.labelLarge, color = Ink)
+          Text("${(fraction * 100).toInt().coerceIn(0, 100)}%", style = MaterialTheme.typography.labelLarge, color = ActionBlue)
+        }
+        Text("${progress.done} of ${progress.total} photos indexed", style = MaterialTheme.typography.bodySmall, color = Graphite)
         LinearProgressIndicator(
           progress = { fraction },
           modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -450,11 +463,12 @@ private fun SearchResultsContent(results: List<PhotoRecord>, onPreview: (PhotoRe
     records = results,
     modifier = Modifier.fillMaxSize(),
     header = {
-      Column(Modifier.glass().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Matches", style = MaterialTheme.typography.titleMedium, color = Ink)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+          Text("Best matches", style = MaterialTheme.typography.titleLarge, color = Ink)
+          Text("${results.size} results", style = MaterialTheme.typography.labelLarge, color = Graphite)
+        }
         CircularCarousel(photos = results.take(20), onPhotoClick = onPreview)
-        Text("${results.size} results", style = MaterialTheme.typography.labelLarge, color = Ink)
       }
     },
     onClick = onPreview,
@@ -469,11 +483,11 @@ private fun PhotoGrid(
   onClick: (PhotoRecord) -> Unit,
 ) {
   LazyVerticalStaggeredGrid(
-    columns = StaggeredGridCells.Adaptive(144.dp),
+    columns = StaggeredGridCells.Adaptive(108.dp),
     modifier = modifier,
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalItemSpacing = 8.dp,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalItemSpacing = 4.dp,
   ) {
     if (header != null) item(key = "photo_grid_header", span = StaggeredGridItemSpan.FullLine) { header() }
     items(records, key = { it.id }) { record ->
@@ -501,8 +515,8 @@ private fun SearchFeedback(
   }
 }
 
-// Stable per-photo ratios give the loose, uneven polaroid layout.
-private val ThumbnailRatios = floatArrayOf(1f, 0.8f, 1.25f, 0.9f, 1.1f)
+// Uniform tiles make it easier to scan matches without implying a different aspect ratio for each original photo.
+private val ThumbnailShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
@@ -518,10 +532,9 @@ private fun Thumbnail(record: PhotoRecord, onClick: () -> Unit) {
   }
   Box(
     Modifier
-      .aspectRatio(ThumbnailRatios[(record.id.hashCode() and Int.MAX_VALUE) % ThumbnailRatios.size])
-      .clip(CardShape)
+      .aspectRatio(1f)
+      .clip(ThumbnailShape)
       .background(Mist)
-      .border(1.dp, Hairline, CardShape)
       .clickable(role = Role.Button, onClickLabel = "Preview photo", onClick = onClick),
   ) {
     bitmap?.let { photo ->
