@@ -55,21 +55,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
-val CardShape = RoundedCornerShape(24.dp)
+val CardShape = RoundedCornerShape(28.dp)
 val ButtonShape = RoundedCornerShape(100.dp)
 val PillShape = RoundedCornerShape(160.dp)
 
 /** A soft, light-filled background shared by the library and setup screens. */
 @Suppress("UNUSED_PARAMETER")
 fun Modifier.paperGrid(spacing: Int = 36): Modifier = this.background(
-  Brush.linearGradient(listOf(SkyTint, Canvas, Paper, Mist)),
+  Brush.verticalGradient(listOf(SkyTint, Canvas, Paper, Canvas)),
 )
 
 internal fun Modifier.glass(shape: Shape = CardShape): Modifier = this
-  .shadow(6.dp, shape, clip = false, ambientColor = ActionBlue, spotColor = ActionBlue)
+  .shadow(4.dp, shape, clip = false, ambientColor = ActionBlue.copy(alpha = .15f), spotColor = ActionBlue.copy(alpha = .18f))
   .clip(shape)
-  .background(Brush.linearGradient(listOf(Paper.copy(alpha = .96f), SkyTint.copy(alpha = .78f), Paper.copy(alpha = .84f))))
-  .border(1.dp, Brush.verticalGradient(listOf(Paper, Hairline)), shape)
+  .background(Brush.linearGradient(listOf(Paper.copy(alpha = .94f), Paper.copy(alpha = .65f), SkyTint.copy(alpha = .77f))))
+  .border(1.dp, Brush.verticalGradient(listOf(Paper, Paper.copy(alpha = .65f), Hairline)), shape)
 
 private fun Modifier.primaryGlass(): Modifier = this
   .shadow(5.dp, ButtonShape, ambientColor = ActionBlue, spotColor = ActionBlue)
@@ -93,8 +93,8 @@ private fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier, 
   val pressed by interactions.collectIsPressedAsState()
   val animatePress = motionEnabled()
   val scale by animateFloatAsState(
-    if (pressed && enabled && animatePress) .955f else 1f,
-    animationSpec = PaperMotion.settle, label = "Button press",
+    if (pressed && enabled && animatePress) .94f else 1f,
+    animationSpec = if (animatePress) PaperMotion.settle else snap(), label = "Button press",
   )
   val foreground = when {
     !enabled -> Ink.copy(alpha = .48f)
