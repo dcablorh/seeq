@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.ImageDecoder
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +28,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.locallens.ui.theme.paperGrid
 import com.example.locallens.ui.theme.PaperArrival
 import com.example.locallens.ui.theme.CardShape
 import com.example.locallens.ui.theme.glass
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import com.example.locallens.ui.theme.PillShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,7 +56,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.locallens.data.PhotoRecord
 import com.example.locallens.data.uri
 import com.example.locallens.ui.theme.QuietButton
-import com.example.locallens.ui.theme.Canvas as NotebookPaper
 import com.example.locallens.ui.theme.Ink
 import com.example.locallens.ui.theme.Paper
 import com.example.locallens.ui.theme.PaperMotion
@@ -103,21 +103,22 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    Surface(Modifier.fillMaxSize(), color = NotebookPaper, contentColor = Ink) {
-      Column(Modifier.fillMaxSize().paperGrid().safeDrawingPadding()) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF08111E), contentColor = Paper) {
+      Column(Modifier.fillMaxSize().safeDrawingPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-          Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+          Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).glass(PillShape).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             DateFormat.getDateInstance().format(Date(record.takenMs)),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
+            color = Ink,
             modifier = Modifier.weight(1f).semantics { heading() },
           )
           QuietButton("Close", onClick = onDismiss)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).glass(CardShape).background(Ink), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().clip(CardShape), contentAlignment = Alignment.Center) {
           when (val loaded = image) {
             is PreviewImage.Ready -> PaperArrival(record.id, 12.dp, Modifier.fillMaxSize()) {
               ZoomablePhoto(
@@ -131,7 +132,8 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
           }
         }
         record.searchEvidence?.let {
-          Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+          Text(it, style = MaterialTheme.typography.bodyMedium, color = Ink,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).glass(CardShape).padding(14.dp))
         }
         if (failed) {
           Text(
@@ -154,7 +156,7 @@ internal fun PhotoPreview(record: PhotoRecord, onDismiss: () -> Unit) {
               true
             }
           },
-          modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp),
+          modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 24.dp, vertical = 12.dp).fillMaxWidth(),
         )
       }
     }
