@@ -23,10 +23,7 @@ photos, with permission revoked, after deleting an indexed screenshot and
 after disabling printed-text search. Those are correctness gates, not optional
 speed optimizations. Publish no scores from manually mocked rankings.
 
-Baseline: current CLIP + existing visual ranking. Candidate A: keep CLIP and add
-opt-in local OCR, with exact hits distinct from visual similarity. Candidate B:
-only if visual misses remain, A/B a compatible quantized MobileCLIP2 or SigLIP 2
-candidate. Treat author benchmarks as screening evidence only; accept a model
+Baseline: previous CLIP + alternating OCR/visual ranks for ordinary queries; for compound queries use the same mandatory-phrase/current-visual candidate set and pure visual ranking. Candidate A: current equal-weight reciprocal rank fusion (RRF). Vary capture timestamps while keeping text, image vectors, and relevance labels fixed to measure OCR-recency sensitivity. Compare nDCG@5 as well as top-1 and recall/precision, and record candidate-set ranking latency and memory. Deterministic JVM fixtures establish behavior only, not improved handset accuracy. Candidate B: only if visual misses remain, A/B a compatible quantized MobileCLIP2 or SigLIP 2 candidate. Treat author benchmarks as screening evidence only; accept a model
 only if it wins on the actual device/library without an unacceptable storage
 or indexing penalty. An embedding upgrade requires its own model-versioned
 index; don't mix old vectors with new ones.

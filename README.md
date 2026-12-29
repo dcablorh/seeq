@@ -15,6 +15,12 @@ Seeq 1.5 bundles its visual model and Latin text recognition in the APK. Grant a
 - Try `receipts above GHS 500 from November` to filter supported receipts by printed amount and transaction month. Use `captured in November` for the photo’s capture month.
 - Review photos with swipe gestures and progress feedback in the new light-blue interface. Indexing adapts to memory pressure, battery saver, and device temperature.
 
+## Hybrid ranking on main (source, not a new APK release)
+
+The current source supports **reciprocal rank fusion (RRF)** in ordinary visual plus OCR search and explicit compound search. The same exact words and current image revision still gate a compound query; all quoted phrases must match. RRF prioritizes agreement between visual and exact OCR rankings rather than alternating the lists. OCR exact-hit ordering uses capture recency, not a semantic word score. Pure quoted/text: queries remain OCR-only, and receipt amount/date, capture-date filters and Clean up retain their existing behavior.
+
+39 standalone JVM tests passed against the search/index Kotlin and Java text-normalization source, including controlled hybrid comparison and exact-filter regressions. Android services and inference were substituted with fixtures; the full APK build and handset validation remain unverified for this source change. The previously published APKs do not contain this new ranking.
+
 The [v1.5 preview release](https://github.com/dcablorh/seeq/releases/tag/v1.5-review) includes the APK checksum. The installation guide and technical notes below describe the stable v1.4 release.
 
 - Platform: Android 10+ (minSdk 29), built against Android 16 (API 36)
@@ -73,7 +79,7 @@ different key cannot replace it. Keep your existing install if you need its data
 
 - **Search by meaning.** Describe a scene or object instead of guessing the file name. Eligible short visual
   searches get extra photo context, and weaker matches are trimmed instead of filling the grid with 60 results.
-  The visual model stays on the phone after its one-time download.
+  The visual model stays on the phone after setup (bundled in current builds; downloaded once in the older v1.4 APK).
 - **Find text in photos.** Search Latin-script words in screenshots and receipts as soon as Seeq indexes them.
   The text recognizer ships in the APK and runs offline. Use `text: invoice 104` for an exact phrase search.
 - **Filter by dates.** Search for phrases such as `photos from August 5` or `in 2023`. An unquoted date filters
@@ -100,7 +106,7 @@ On the welcome screen, choose Search photos or Clean up. Seeq asks for photo acc
 
 | Choice | What happens |
 | --- | --- |
-| **Search photos** | Starts indexing text on-device after you grant access. Add visual search later with a one-time 155 MB download. |
+| **Search photos** | Starts indexing text on-device after you grant access. Set up the bundled visual model in current builds; the older v1.4 APK uses a one-time download. |
 | **Clean up** | Opens the local photo review flow. |
 
 ---

@@ -19,12 +19,30 @@ fun ParsedQuery.matches(takenMs: Long, zone: ZoneId = ZoneId.systemDefault()): B
     (year == null || date.year == year)
 }
 
+/** Local OCR boundary, including the existing structured receipt filter. */
+internal interface SearchOcrSource {
+  fun enabled(): Boolean
+  fun search(phrase: String, visible: Map<Long, PhotoRecord>, limit: Int): List<PhotoRecord>
+  fun filterReceipts(query: ReceiptQuery, visible: Map<Long, PhotoRecord>): Map<Long, PhotoRecord>
+}
+
+private fun OcrIndex.asSearchSource(): SearchOcrSource = object : SearchOcrSource {
+  override fun enabled() = this@asSearchSource.enabled()
+  override fun search(phrase: String, visible: Map<Long, PhotoRecord>, limit: Int) =
+    this@asSearchSource.search(phrase, visible, limit)
+  override fun filterReceipts(query: ReceiptQuery, visible: Map<Long, PhotoRecord>) =
+    this@asSearchSource.filterReceipts(query, visible)
+}
+
 /** Fuses exact local OCR hits with existing visual search without treating CLIP as proof of text. */
-class SearchEngine(
+class SearchEngine internal constructor(
   private val index: VectorIndex,
-  private val ocr: OcrIndex? = null,
+  private val ocr: SearchOcrSource?,
   private val embedder: () -> Embedder,
 ) {
+  constructor(index: VectorIndex, ocr: OcrIndex? = null, embedder: () -> Embedder) :
+    this(index, ocr?.asSearchSource(), embedder)
+
   suspend fun search(
     raw: String, topK: Int = 60, accessible: Map<Long, PhotoRecord>? = null, visualReady: Boolean = true,
   ): List<PhotoRecord> {
@@ -80,8 +98,11 @@ class SearchEngine(
       if (eligible.isEmpty()) return emptyList()
       val model = embedder()
       val queryVector = visualQueryVector(compound.visual, model::embedText)
-      return index.search(queryVector, topK) { eligible[it.id]?.modifiedMs == it.modifiedMs }
+      // Fuse the ranks only after mandatory exact text and current-revision checks.
+      val visual = index.search(queryVector, eligible.size) { eligible[it.id]?.modifiedMs == it.modifiedMs }
         .map { eligible.getValue(it.record.id) }
+      val literal = eligible.values.sortedWith(compareByDescending<PhotoRecord> { it.takenMs }.thenByDescending { it.id })
+      return mergeSearchChannels(visual, literal, topK, requireBoth = true)
     }
 
     val strict = OcrWords.strict(parsed.text)
@@ -119,15 +140,23 @@ class SearchEngine(
   }
 }
 
-/** Keep the best visual hit first, then alternate; duplicates never consume capacity. */
-internal fun mergeSearchChannels(visual: List<PhotoRecord>, literal: List<PhotoRecord>, topK: Int): List<PhotoRecord> {
+/** Reciprocal rank fusion: channel agreement earns higher rank without comparing unlike scores. */
+internal fun mergeSearchChannels(
+  visual: List<PhotoRecord>, literal: List<PhotoRecord>, topK: Int, requireBoth: Boolean = false,
+): List<PhotoRecord> {
   if (topK <= 0) return emptyList()
-  val found = LinkedHashMap<Long, PhotoRecord>()
-  for (i in 0 until maxOf(visual.size, literal.size)) {
-    visual.getOrNull(i)?.let { found.putIfAbsent(it.id, it) }
-    if (found.size >= topK) break
-    literal.getOrNull(i)?.let { found.putIfAbsent(it.id, it) }
-    if (found.size >= topK) break
-  }
-  return found.values.toList()
+  val visualUnique = visual.distinctBy { it.id }
+  val literalUnique = literal.distinctBy { it.id }
+  val visualRank = visualUnique.mapIndexed { i, photo -> photo.id to (i + 1) }.toMap()
+  val literalRank = literalUnique.mapIndexed { i, photo -> photo.id to (i + 1) }.toMap()
+  fun score(photo: PhotoRecord): Double =
+    (visualRank[photo.id]?.let { 1.0 / (60.0 + it) } ?: 0.0) +
+      (literalRank[photo.id]?.let { 1.0 / (60.0 + it) } ?: 0.0)
+  return (visualUnique + literalUnique).distinctBy { it.id }
+    .filter { !requireBoth || (it.id in visualRank && it.id in literalRank) }
+    .sortedWith(compareByDescending<PhotoRecord>(::score)
+      .thenBy { visualRank[it.id] ?: Int.MAX_VALUE }
+      .thenBy { literalRank[it.id] ?: Int.MAX_VALUE }
+      .thenBy { it.id })
+    .take(topK)
 }
